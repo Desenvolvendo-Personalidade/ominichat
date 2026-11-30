@@ -27,13 +27,24 @@
   .pill.on { background: var(--ok-soft); color: var(--ok-text); } .pill.off { background: var(--danger-soft); color: #c4302b; }
   .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); }
   .on .dot { background: var(--ok); box-shadow: 0 0 0 3px rgba(157,207,0,.25); } .off .dot { background: var(--danger); }
-  nav { display: flex; gap: 4px; overflow-x: auto; padding: 0 16px; scrollbar-width: none; }
-  nav::-webkit-scrollbar { display: none; }
-  nav button { background: none; border-radius: 0; padding: 10px 14px; color: var(--muted); border-bottom: 3px solid transparent; white-space: nowrap; font-weight: 600; }
-  nav button:hover { color: var(--text); }
-  nav button[aria-selected="true"] { color: var(--brand-dark); border-bottom-color: var(--brand); }
+  /* Menu lateral */
+  .layout { max-width: 1200px; margin: 0 auto; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 24px; padding: 0 16px; }
+  aside { position: sticky; top: 76px; align-self: start; padding: 20px 0; }
+  nav { display: flex; flex-direction: column; gap: 2px; }
+  .navgroup { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 14px 12px 4px; }
+  .navgroup:first-child { margin-top: 0; }
+  nav button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: none; padding: 9px 12px; color: var(--text); font-weight: 600; border-radius: 8px; }
+  nav button .ico { width: 22px; text-align: center; flex-shrink: 0; }
+  nav button small { display: block; font-weight: 400; color: var(--muted); font-size: 11px; line-height: 1.3; }
+  nav button:hover { background: var(--card); }
+  nav button[aria-selected="true"] { background: var(--brand-soft); color: #0b7fa3; box-shadow: inset 3px 0 0 var(--brand); }
+  nav button.test-nav { margin-top: 10px; border: 1px dashed var(--brand); }
 
-  main { padding: 20px 0 110px; }
+  main { padding: 20px 0 110px; min-width: 0; }
+  .page-head { margin: 0 0 16px; }
+  .page-head h2 { font-size: 20px; }
+  .page-head p { color: var(--muted); margin: 0; }
+  .card-actions { display: flex; justify-content: flex-end; margin-top: 12px; }
   button { font: inherit; border: 0; border-radius: 8px; padding: 9px 16px; cursor: pointer; font-weight: 600; }
   .primary { background: var(--brand); color: #fff; } .primary:hover { background: var(--brand-dark); }
   .ghost { background: var(--bg); color: var(--text); } .ghost:hover { background: var(--line); }
@@ -145,6 +156,14 @@
   .test-info { font-size: 12px; color: var(--muted); }
   @media (max-width: 760px) { .test-wrap { grid-template-columns: 1fr; } }
 
+  @media (max-width: 760px) {
+    .layout { grid-template-columns: 1fr; gap: 0; }
+    aside { position: static; padding: 12px 0 0; }
+    nav { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+    .navgroup, nav button small { display: none; }
+    nav button { width: auto; background: var(--card); border: 1px solid var(--line); padding: 7px 12px; }
+    nav button.test-nav { margin-top: 0; }
+  }
   @media (max-width: 600px) {
     .top { padding-bottom: 6px; }
     .power { width: 100%; justify-content: space-between; }
@@ -154,7 +173,7 @@
 </head>
 <body>
 <header>
-  <div class="wrap" style="padding:0">
+  <div style="max-width:1200px;margin:0 auto">
     <div class="top">
       <div>
         <h1>Bot de IA – Canais Abertos</h1>
@@ -165,18 +184,23 @@
         <button id="toggle" disabled>…</button>
       </div>
     </div>
-    <nav role="tablist" id="tabs">
-      <button role="tab" data-tab="geral" aria-selected="true">Visão geral</button>
-      <button role="tab" data-tab="atendimento">Atendimento</button>
-      <button role="tab" data-tab="instrucoes">Instruções da IA</button>
-      <button role="tab" data-tab="seguranca">Segurança</button>
-      <button role="tab" data-tab="avancado">Avançado</button>
-      <button role="tab" data-tab="teste">🧪 Teste sua IA</button>
-    </nav>
   </div>
 </header>
 
-<main class="wrap">
+<div class="layout">
+<aside>
+  <nav role="tablist" id="tabs" aria-label="Seções">
+    <div class="navgroup">Acompanhar</div>
+    <button role="tab" data-tab="geral" aria-selected="true"><span class="ico">📊</span><span>Painel<small>Resumo e registro</small></span></button>
+    <div class="navgroup">Montar o agente</div>
+    <button role="tab" data-tab="instrucoes"><span class="ico">🧠</span><span>Comportamento<small>Quem é e como conversa</small></span></button>
+    <button role="tab" data-tab="atendimento"><span class="ico">💬</span><span>Atendimento<small>Canal e mensagens fixas</small></span></button>
+    <button role="tab" data-tab="avancado"><span class="ico">⚙️</span><span>Modelo de IA<small>Custo e qualidade</small></span></button>
+    <button role="tab" data-tab="seguranca"><span class="ico">🔒</span><span>Segurança<small>Crise e alertas</small></span></button>
+    <button role="tab" data-tab="teste" class="test-nav"><span class="ico">🧪</span><span>Teste sua IA<small>Converse antes de publicar</small></span></button>
+  </nav>
+</aside>
+<main>
   <div class="alerts" id="alerts"></div>
 
   <form id="form" autocomplete="off">
@@ -261,6 +285,7 @@
           <textarea id="systemPrompt" name="systemPrompt" aria-label="Instruções da IA"></textarea>
           <p class="help"><span id="promptCount"></span></p>
         </div>
+        <div class="card-actions"><a href="#teste" data-goto="teste" class="ghost" style="padding:9px 16px;border-radius:8px;text-decoration:none;color:inherit;font-weight:600">🧪 Testar estas instruções →</a></div>
       </div>
       <div class="card">
         <h2>Regras que valem sempre</h2>
@@ -357,6 +382,7 @@
     </div>
   </section>
 </main>
+</div>
 
 <div class="savebar" id="savebar">
   <div class="wrap">
