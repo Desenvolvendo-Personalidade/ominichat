@@ -25,6 +25,39 @@ const EDITABLE = {
   operatorButton: v => v.trim().length > 0 && v.length <= 50,
 }
 
+const COMPANY_KEYS = ['alertUserIds', 'crisisTransferUserId']
+
+// Modelos para começar um agente novo. O dono ajusta o texto depois.
+const AGENT_TEMPLATES = {
+  triagem: {
+    nome: 'Triagem',
+    systemPrompt: [
+      'Você é o assistente virtual da Desenvolvendo Personalidade. Faça o primeiro atendimento:',
+      'entenda em poucas palavras o que a pessoa procura e encaminhe para o setor certo.',
+      'Respostas curtas (no máximo 2 frases) e uma pergunta por mensagem. Apresente-se só uma vez.',
+      'Trate apenas de assuntos administrativos. Nunca invente preços, horários ou vagas.',
+    ].join('\n'),
+  },
+  comercial: {
+    nome: 'Comercial',
+    systemPrompt: [
+      'Você é o assistente comercial da Desenvolvendo Personalidade para empresas e órgãos públicos.',
+      'Entenda o que a empresa procura (programas de saúde emocional, NR-1, benefícios) fazendo uma pergunta',
+      'por vez: segmento, número de colaboradores e objetivo. Não informe valores nem prazos: diga que a',
+      'equipe comercial monta uma proposta e transfira quando a pessoa quiser avançar.',
+    ].join('\n'),
+  },
+  acolhimento: {
+    nome: 'Acolhimento',
+    systemPrompt: [
+      'Você é o assistente virtual do canal de acolhimento da Desenvolvendo Personalidade.',
+      'Seja acolhedor, calmo e breve. Seu papel é só administrativo: explicar como funciona o atendimento e',
+      'encaminhar para a equipe. Nunca faça orientação psicológica. Se a pessoa estiver em sofrimento,',
+      'diga que vai chamar alguém da equipe e transfira.',
+    ].join('\n'),
+  },
+}
+
 const TEST_FIELDS = ['systemPrompt', 'model', 'reasoningEffort', 'handoffMessage', 'fallbackMessage', 'operatorButton']
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
@@ -105,6 +138,9 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
         }
         return send(res, 200, {
           settings: await store.getSettings(),
+          empresa: await store.getCompany(),
+          agentes: await store.listAgents(),
+          modelosAgente: Object.entries(AGENT_TEMPLATES).map(([id, t]) => ({ id, nome: t.nome })),
           resumo: summarize(all),
           log: all.slice(0, 200),
           linhas: (linesCache || []).map(l => ({ id: String(l.id), nome: l.lineName || l.name || `Linha ${l.id}` })),
@@ -130,6 +166,44 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
         const body = await readBody(req)
         const who = 'acesso local'
 
+        if (url.pathname === '/api/enabled' && body.agentId) {
+          const enabled = Boolean(body.enabled)
+          const agent = await store.updateAgent(String(body.agentId), { enabled })
+          if (!agent) return send(res, 404, { erro: 'Agente não encontrado.' })
+          await store.appendLog({ data: new Date().toISOString(), evento: enabled ? 'bot_ligado' : 'bot_desligado', agentId: agent.id, agente: agent.nome, por: who })
+          return send(res, 200, { agente: agent })
+        }
+
+        if (url.pathname === '/api/agentes/criar') {
+          const nome = String(body.nome || '').trim()
+          if (!nome || nome.length > 60) return send(res, 400, { erro: 'Dê um nome ao agente (até 60 caracteres).' })
+          const base = AGENT_TEMPLATES[body.modelo] || {}
+          const current = await store.getSettings()
+          // Nasce desligado e sem canal: o dono escolhe o canal e liga quando estiver pronto.
+          const agent = await store.createAgent({
+            nome,
+            enabled: false,
+            model: current.model,
+            reasoningEffort: current.reasoningEffort,
+            ...(base.systemPrompt ? { systemPrompt: base.systemPrompt } : {}),
+            lineIds: [],
+          })
+          await store.appendLog({ data: new Date().toISOString(), evento: 'agente_criado', agentId: agent.id, agente: agent.nome, por: who })
+          return send(res, 200, { agente: agent })
+        }
+
+        if (url.pathname === '/api/agentes/excluir') {
+          const agent = await store.getAgent(String(body.agentId || ''))
+          if (!agent) return send(res, 404, { erro: 'Agente não encontrado.' })
+          try {
+            await store.deleteAgent(agent.id)
+          } catch (err) {
+            return send(res, 400, { erro: err.message })
+          }
+          await store.appendLog({ data: new Date().toISOString(), evento: 'agente_excluido', agente: agent.nome, por: who })
+          return send(res, 200, { ok: true })
+        }
+
         if (url.pathname === '/api/enabled') {
           const settings = await store.updateSettings({ enabled: Boolean(body.enabled) })
           await store.appendLog({ data: new Date().toISOString(), evento: settings.enabled ? 'bot_ligado' : 'bot_desligado', por: who })
@@ -141,7 +215,12 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
           if (!ai) return send(res, 503, { erro: 'IA indisponível neste modo.' })
           const text = String(body.texto || '').trim()
           if (!text || text.length > 4000) return send(res, 400, { erro: 'Escreva uma mensagem (até 4.000 caracteres).' })
-          const settings = { ...(await store.getSettings()) }
+          let settings = { ...(await store.getSettings()) }
+          if (body.agentId) {
+            const agent = await store.getAgent(String(body.agentId))
+            if (!agent) return send(res, 404, { erro: 'Agente não encontrado.' })
+            settings = { ...settings, ...agent }
+          }
           for (const key of TEST_FIELDS) {
             if (body.config?.[key] === undefined) continue
             const value = String(body.config[key])
@@ -162,6 +241,34 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
             const value = String(body[key])
             if (!valid(value)) return send(res, 400, { erro: `Valor inválido em "${key}"` })
             patch[key] = value
+          }
+          if (body.agentId) {
+            const agent = await store.getAgent(String(body.agentId))
+            if (!agent) return send(res, 404, { erro: 'Agente não encontrado.' })
+            const agentPatch = {}
+            const companyPatch = {}
+            for (const [k, v] of Object.entries(patch)) {
+              if (COMPANY_KEYS.includes(k)) companyPatch[k] = v
+              else if (k !== 'lineId') agentPatch[k] = v
+            }
+            if (body.nome !== undefined) {
+              const nome = String(body.nome).trim()
+              if (!nome || nome.length > 60) return send(res, 400, { erro: 'Dê um nome ao agente (até 60 caracteres).' })
+              agentPatch.nome = nome
+            }
+            if (body.lineIds !== undefined) {
+              if (!Array.isArray(body.lineIds) || !body.lineIds.every(l => /^\d+$/.test(String(l)))) return send(res, 400, { erro: 'Canais inválidos.' })
+              agentPatch.lineIds = body.lineIds.map(String)
+            }
+            try {
+              if (Object.keys(companyPatch).length) await store.updateCompany(companyPatch)
+              const saved = await store.updateAgent(agent.id, agentPatch)
+              await store.appendLog({ data: new Date().toISOString(), evento: 'configuracao_alterada', agentId: agent.id, agente: saved.nome, campos: [...Object.keys(companyPatch), ...Object.keys(agentPatch)], por: who })
+              return send(res, 200, { agente: saved })
+            } catch (err) {
+              if (err.code === 'CANAL_EM_USO') return send(res, 409, { erro: err.message })
+              throw err
+            }
           }
           const settings = await store.updateSettings(patch)
           await store.appendLog({ data: new Date().toISOString(), evento: 'configuracao_alterada', campos: Object.keys(patch), por: who })

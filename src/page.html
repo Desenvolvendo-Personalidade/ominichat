@@ -41,6 +41,22 @@
   nav button.test-nav { margin-top: 10px; border: 1px dashed var(--brand); }
 
   main { padding: 20px 0 110px; min-width: 0; }
+  .agent-pick { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px; margin-bottom: 14px; }
+  .agent-pick label { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
+  .agent-pick select { font-weight: 600; }
+  .agent-pick button { width: 100%; margin-top: 8px; }
+  .lines { display: flex; flex-direction: column; gap: 6px; }
+  .line-opt { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border: 1px solid var(--line); border-radius: 8px; font-weight: 400; margin: 0; cursor: pointer; }
+  .line-opt input { width: auto; }
+  .line-opt.taken { color: var(--muted); cursor: default; background: var(--bg); }
+  .line-opt small { margin-left: auto; color: var(--muted); }
+  dialog { border: 0; border-radius: 12px; padding: 20px; width: min(420px, calc(100vw - 32px)); box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  .tpl { display: grid; gap: 6px; margin-bottom: 16px; }
+  .tpl label { display: flex; gap: 10px; align-items: flex-start; font-weight: 400; border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; cursor: pointer; margin: 0; }
+  .tpl input { width: auto; margin-top: 3px; }
+  .tpl b { display: block; }
+  .dlg-actions { display: flex; justify-content: flex-end; gap: 8px; }
   .page-head { margin: 0 0 16px; }
   .page-head h2 { font-size: 20px; }
   .page-head p { color: var(--muted); margin: 0; }
@@ -189,6 +205,11 @@
 
 <div class="layout">
 <aside>
+  <div class="agent-pick">
+    <label for="agentSel">Agente</label>
+    <select id="agentSel" aria-label="Agente que está sendo editado"></select>
+    <button type="button" class="ghost small" id="newAgent">+ Novo agente</button>
+  </div>
   <nav role="tablist" id="tabs" aria-label="Seções">
     <div class="navgroup">Acompanhar</div>
     <button role="tab" data-tab="geral" aria-selected="true"><span class="ico">📊</span><span>Painel<small>Resumo e registro</small></span></button>
@@ -234,12 +255,12 @@
     <!-- ATENDIMENTO -->
     <section class="panel" data-panel="atendimento" hidden>
       <div class="card">
-        <h2>Onde o bot atende</h2>
-        <p class="lead">O bot também precisa estar escolhido no Bitrix: Canais Abertos → Configurar → Chatbots.</p>
+        <h2>Onde este agente atende</h2>
+        <p class="lead">Escolha os Canais Abertos deste agente. Cada canal tem um só agente. O bot também precisa estar escolhido no Bitrix: Canais Abertos → Configurar → Chatbots.</p>
         <div class="field">
-          <label for="lineId">Canal Aberto atendido</label>
-          <select id="lineId" name="lineId"></select>
-          <p class="help">Se o bot estiver ligado em outro canal, as mensagens de lá são ignoradas.</p>
+          <input type="hidden" id="lineId" name="lineId">
+          <div class="lines" id="lineBox"></div>
+          <p class="help">Num canal sem agente, o bot não usa a IA: a crise continua funcionando e as outras conversas vão direto para a equipe.</p>
         </div>
       </div>
       <div class="card">
@@ -274,11 +295,21 @@
           </div>
         </div>
       </div>
+      <div class="card">
+        <h2>Excluir agente</h2>
+        <p class="lead">Os canais deste agente ficam sem agente: as conversas de lá vão direto para a equipe. O registro é mantido.</p>
+        <button type="button" class="ghost" id="deleteAgent">🗑️ Excluir este agente</button>
+      </div>
     </section>
 
     <!-- INSTRUÇÕES -->
     <section class="panel" data-panel="instrucoes" hidden>
       <div class="card">
+        <div class="field">
+          <label for="agentName">Nome do agente</label>
+          <input id="agentName" name="agentName" maxlength="60" placeholder="ex.: Triagem, Comercial, Acolhimento">
+          <p class="help">Só aparece aqui na tela. Para o cliente, o nome vem das instruções abaixo.</p>
+        </div>
         <h2>Como a IA deve se comportar</h2>
         <p class="lead">Escreva como se estivesse orientando um recepcionista novo: quem é a clínica, o que ela oferece, o tom da conversa e para onde encaminhar.</p>
         <div class="field">
@@ -394,15 +425,40 @@
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
+<dialog id="newDlg">
+  <form method="dialog" id="newForm">
+    <h2>Novo agente</h2>
+    <p class="lead">Ele nasce desligado e sem canal. Depois de ajustar, escolha o canal e ligue.</p>
+    <div class="field">
+      <label for="newName">Nome</label>
+      <input id="newName" maxlength="60" required placeholder="ex.: Comercial">
+    </div>
+    <label>Começar a partir de</label>
+    <div class="tpl" id="newTpl"></div>
+    <div class="dlg-actions">
+      <button type="button" class="ghost" id="newCancel">Cancelar</button>
+      <button type="submit" class="primary" id="newCreate">Criar agente</button>
+    </div>
+  </form>
+</dialog>
 
 <script>
-const FIELDS = ['systemPrompt', 'model', 'reasoningEffort', 'lineId', 'alertUserIds', 'crisisTransferUserId', 'handoffMessage', 'fallbackMessage', 'operatorButton']
-const LABELS = { systemPrompt: 'instruções', model: 'modelo', reasoningEffort: 'raciocínio', lineId: 'canal', alertUserIds: 'alertas',
+const FIELDS = ['agentName', 'systemPrompt', 'model', 'reasoningEffort', 'lineId', 'alertUserIds', 'crisisTransferUserId', 'handoffMessage', 'fallbackMessage', 'operatorButton']
+const LABELS = { agentName: 'nome', systemPrompt: 'instruções', model: 'modelo', reasoningEffort: 'raciocínio', lineId: 'canal', alertUserIds: 'alertas',
   crisisTransferUserId: 'transferência de crise', handoffMessage: 'mensagem de transferência', fallbackMessage: 'mensagem de falha', operatorButton: 'botão' }
 const MOTIVOS = { nenhum: ['respondido pelo bot', 'ok'], pedido_cliente: ['cliente pediu atendente', 'warn'], nao_sabe: ['IA não sabia', 'warn'],
   clinico: ['assunto clínico', 'warn'], crise: ['CRISE', 'crise'], falha_openai: ['falha da IA', 'err'], bot_desligado: ['bot desligado', 'warn'],
   midia: ['áudio/arquivo', 'warn'], historico_crise: ['histórico de crise', 'crise'], falha_envio: ['falha ao enviar', 'err'], canal_sem_agente: ['canal sem agente', 'warn'] }
-const EVENTOS = { bot_ligado: 'Bot ligado', bot_desligado: 'Bot desligado', configuracao_alterada: 'Configuração alterada' }
+const EVENTOS = { bot_ligado: 'Agente ligado', bot_desligado: 'Agente desligado', configuracao_alterada: 'Configuração alterada',
+  agente_criado: 'Agente criado', agente_excluido: 'Agente excluído' }
+let agentId = null
+try { agentId = localStorage.getItem('agente') } catch {}
+function curAgent(data) { const list = (data || lastData)?.agentes || []; return list.find(a => a.id === agentId) || list[0] }
+// Configuração vista na tela = empresa + agente escolhido (canais como "25,59").
+function viewSettings(data) {
+  const a = curAgent(data) || {}
+  return { ...data.empresa, ...a, agentName: a.nome || '', lineId: (a.lineIds || []).join(',') }
+}
 let enabled = null, saved = {}, lastData = null, filter = 'todos', models = null, comboQuery = ''
 
 const $ = id => document.getElementById(id)
@@ -433,24 +489,28 @@ document.addEventListener('click', e => { const a = e.target.closest('[data-goto
 function renderPower() {
   const b = $('toggle')
   $('power').className = 'pill ' + (enabled ? 'on' : 'off')
-  $('powerText').textContent = enabled ? 'Bot ligado' : 'Bot desligado'
+  const nome = curAgent()?.nome || 'Agente'
+  $('powerText').textContent = nome + (enabled ? ' ligado' : ' desligado')
   $('powerHint').textContent = enabled
     ? 'O bot está respondendo os clientes. Desligar envia toda nova conversa direto para a equipe.'
     : 'Todas as conversas vão direto para a equipe. O protocolo de crise (CVV + alerta urgente) continua ativo.'
-  b.textContent = enabled ? 'Desligar' : 'Ligar bot'
+  b.textContent = enabled ? 'Desligar' : 'Ligar agente'
   b.className = enabled ? 'danger' : 'success'
   b.disabled = false
 }
 
 function renderAlerts(data) {
-  const s = data.settings, st = data.status || {}, list = []
+  const s = data.view || viewSettings(data), st = data.status || {}, list = []
   if (st.preview) list.push(['info', 'Modo de visualização', 'Esta tela está aberta sem conexão com o Bitrix: nenhuma mensagem é recebida.'])
   if (st.openaiKey === false) list.push(['err', 'Chave da IA não configurada', 'Toda mensagem está sendo transferida para a equipe.'])
   if (!String(s.alertUserIds || '').trim()) list.push(['warn', 'Ninguém recebe alertas de crise', 'Preencha quem deve ser avisado.', 'seguranca', 'Ir para Segurança'])
   const cur = String(s.model || '')
   if (models && models.length && cur && !models.some(m => m.id === cur))
     list.push(['warn', 'Modelo salvo não está na lista do provedor', '"' + cur + '" pode ter saído do ar ou mudado de nome. Se isso acontecer, as conversas vão para a equipe.', 'avancado', 'Escolher outro modelo'])
-  if (!s.lineId) list.push(['info', 'O bot atende em qualquer canal', 'Ele responde em todo Canal Aberto em que estiver escolhido no Bitrix.', 'atendimento', 'Escolher um canal'])
+  if (!s.lineId) list.push([s.enabled ? 'warn' : 'info', 'Este agente não tem canal', s.enabled ? 'Ele está ligado, mas não atende em lugar nenhum.' : 'Escolha um canal antes de ligar.', 'atendimento', 'Escolher um canal'])
+  const used = new Set((data.agentes || []).flatMap(a => a.lineIds))
+  const free = (data.linhas || []).filter(l => !used.has(l.id))
+  if (free.length) list.push(['info', 'Canais sem agente', free.map(l => l.nome).join(', ') + ': se o bot estiver nesses canais no Bitrix, as conversas vão direto para a equipe.'])
   $('alerts').replaceChildren(...list.map(([kind, title, text, tab, link]) => {
     const d = el('div', null, 'alert ' + kind), body = el('div')
     body.append(el('b', ({ warn: '⚠️ ', err: '⛔ ', info: 'ℹ️ ' })[kind] + title), text + ' ')
@@ -500,14 +560,42 @@ for (const b of document.querySelectorAll('#filters button')) b.onclick = () => 
   renderLog()
 }
 
+function renderAgents(data) {
+  const sel = $('agentSel'), a = curAgent(data)
+  agentId = a?.id || null
+  sel.replaceChildren(...data.agentes.map(x => { const o = el('option', (x.enabled ? '🟢 ' : '⚪ ') + x.nome); o.value = x.id; return o }))
+  if (agentId) sel.value = agentId
+  $('deleteAgent').disabled = data.agentes.length <= 1
+}
+
+// Lista de canais com caixas de marcar; canais de outro agente aparecem bloqueados.
+function renderLines(data) {
+  const mine = new Set($('lineId').value.split(',').filter(Boolean))
+  const owner = {}
+  for (const a of data.agentes) if (a.id !== agentId) for (const l of a.lineIds) owner[l] = a.nome
+  const all = [...data.linhas]
+  for (const id of mine) if (!all.some(l => l.id === id)) all.push({ id, nome: 'Canal ' + id })
+  if (!all.length) { $('lineBox').replaceChildren(el('div', 'Nenhum Canal Aberto encontrado no Bitrix.', 'empty')); return }
+  $('lineBox').replaceChildren(...all.map(l => {
+    const lab = el('label', null, 'line-opt' + (owner[l.id] ? ' taken' : '')), cb = el('input')
+    cb.type = 'checkbox'; cb.checked = mine.has(l.id); cb.disabled = Boolean(owner[l.id])
+    cb.onchange = () => {
+      const ids = [...$('lineBox').querySelectorAll('input:checked')].map(x => x.closest('label').dataset.id)
+      $('lineId').value = ids.join(','); updateDirty()
+    }
+    lab.dataset.id = l.id
+    lab.append(cb, l.nome + ' (ID ' + l.id + ')')
+    if (owner[l.id]) lab.append(el('small', 'agente ' + owner[l.id]))
+    return lab
+  }))
+}
+
 function renderForm(data) {
-  const sel = $('lineId')
-  sel.replaceChildren(el('option', 'Todos os canais em que o bot estiver'))
-  sel.firstChild.value = ''
-  for (const l of data.linhas) { const o = el('option', l.nome + ' (ID ' + l.id + ')'); o.value = l.id; sel.append(o) }
-  if (data.settings.lineId && !data.linhas.some(l => l.id === data.settings.lineId)) { const o = el('option', 'ID ' + data.settings.lineId); o.value = data.settings.lineId; sel.append(o) }
+  renderAgents(data)
+  const v = viewSettings(data)
   saved = {}
-  for (const f of FIELDS) { saved[f] = String(data.settings[f] ?? ''); $(f).value = saved[f] }
+  for (const f of FIELDS) { saved[f] = String(v[f] ?? ''); $(f).value = saved[f] }
+  renderLines(data)
   updateDirty()
 }
 
@@ -599,15 +687,16 @@ function updateDirty() {
 }
 $('form').addEventListener('input', updateDirty)
 $('form').addEventListener('change', updateDirty)
-$('discard').onclick = () => { for (const f of FIELDS) $(f).value = saved[f]; updateDirty(); renderModels() }
+$('discard').onclick = () => { for (const f of FIELDS) $(f).value = saved[f]; if (lastData) renderLines(lastData); updateDirty(); renderModels() }
 window.addEventListener('beforeunload', e => { if (dirtyFields().length) e.preventDefault() })
 
 function render(data, withForm) {
   lastData = data
-  enabled = data.settings.enabled
-  renderPower()
+  enabled = Boolean(curAgent(data)?.enabled)
   if (withForm) renderForm(data)
-  renderAlerts(withForm ? data : { ...data, settings: { ...data.settings, ...saved } })
+  else renderAgents(data)
+  renderPower()
+  renderAlerts(withForm ? data : { ...data, view: { ...viewSettings(data), ...saved } })
   renderStats(data)
 }
 
@@ -617,21 +706,63 @@ async function load(withForm = false) {
 }
 
 $('toggle').onclick = async () => {
-  if (enabled && !confirm('Desligar o bot? Novas conversas irão direto para os atendentes.')) return
+  const nome = curAgent()?.nome || 'agente'
+  if (enabled && !confirm('Desligar o agente "' + nome + '"? As novas conversas dos canais dele irão direto para os atendentes.')) return
+  if (!enabled && !saved.lineId && !confirm('Este agente ainda não tem canal: ligado, ele não atende em lugar nenhum. Ligar mesmo assim?')) return
   $('toggle').disabled = true
-  try { await api('/api/enabled', { enabled: !enabled }); await load(); toast(enabled ? 'Bot ligado.' : 'Bot desligado.') } catch (e) { toast(e.message, true); renderPower() }
+  try { await api('/api/enabled', { agentId, enabled: !enabled }); await load(); toast(enabled ? 'Agente ligado.' : 'Agente desligado.') } catch (e) { toast(e.message, true); renderPower() }
 }
 
 $('form').onsubmit = async ev => {
   ev.preventDefault()
-  const body = {}, btn = $('save')
-  for (const f of FIELDS) body[f] = $(f).value
+  const body = { agentId }, btn = $('save')
+  for (const f of FIELDS) if (f !== 'agentName' && f !== 'lineId') body[f] = $(f).value
+  body.nome = $('agentName').value
+  body.lineIds = $('lineId').value.split(',').filter(Boolean)
   btn.disabled = true
   try { await api('/api/settings', body); toast('Alterações salvas.'); await load(true) }
   catch (e) { toast(e.message, true) }
   finally { btn.disabled = false }
 }
 
+
+$('agentSel').onchange = () => {
+  if (dirtyFields().length && !confirm('Há alterações não salvas neste agente. Trocar de agente e descartar?')) { $('agentSel').value = agentId; return }
+  agentId = $('agentSel').value
+  try { localStorage.setItem('agente', agentId) } catch {}
+  testReset()
+  render(lastData, true)
+}
+$('newTpl').replaceChildren(...[['', 'Em branco', 'Usa as instruções padrão.'], ['triagem', 'Triagem', 'Primeiro atendimento e encaminhamento.'],
+  ['comercial', 'Comercial', 'Empresas e órgãos públicos (B2B).'], ['acolhimento', 'Acolhimento', 'Canal de acolhimento, tom calmo.']].map(([v, t, d], i) => {
+  const lab = el('label'), r = el('input'), txt = el('span')
+  r.type = 'radio'; r.name = 'tpl'; r.value = v; r.checked = i === 0
+  r.onchange = () => { if (v && !$('newName').value.trim()) $('newName').value = t }
+  txt.append(el('b', t), d); lab.append(r, txt); return lab
+}))
+$('newAgent').onclick = () => {
+  if (dirtyFields().length && !confirm('Há alterações não salvas neste agente. Continuar e descartar?')) return
+  $('newName').value = ''; $('newDlg').showModal(); $('newName').focus()
+}
+$('newCancel').onclick = () => $('newDlg').close()
+$('newForm').onsubmit = async e => {
+  e.preventDefault()
+  const modelo = $('newForm').querySelector('input[name=tpl]:checked')?.value || ''
+  $('newCreate').disabled = true
+  try {
+    const r = await api('/api/agentes/criar', { nome: $('newName').value, modelo })
+    agentId = r.agente.id
+    try { localStorage.setItem('agente', agentId) } catch {}
+    $('newDlg').close(); testReset(); await load(true); showTab('instrucoes'); toast('Agente criado. Ajuste as instruções, escolha o canal e ligue.')
+  } catch (err) { toast(err.message, true) }
+  finally { $('newCreate').disabled = false }
+}
+$('deleteAgent').onclick = async () => {
+  const a = curAgent(); if (!a) return
+  if (!confirm('Excluir o agente "' + a.nome + '"? Isso não pode ser desfeito. Os canais dele ficam sem agente.')) return
+  try { await api('/api/agentes/excluir', { agentId: a.id }); agentId = null; try { localStorage.removeItem('agente') } catch {}; testReset(); await load(true); showTab('geral'); toast('Agente excluído.') }
+  catch (e) { toast(e.message, true) }
+}
 
 // Teste sua IA
 const TEST_CHIPS = ['Oi, quero saber sobre terapia', 'Vocês atendem online?', 'Quanto custa a consulta?', 'Quero falar com um atendente', 'Meu CPF é 123.456.789-00', 'Não aguento mais, quero sumir']
@@ -653,7 +784,7 @@ async function testSend(text) {
   const wait = testBubble('digitando…'); wait.style.opacity = .6
   const config = {}; for (const f of ['systemPrompt', 'model', 'reasoningEffort', 'handoffMessage', 'fallbackMessage', 'operatorButton']) config[f] = $(f).value
   try {
-    const r = await api('/api/testar', { texto: text, historico: testHistory, config })
+    const r = await api('/api/testar', { texto: text, historico: testHistory, config, agentId })
     wait.remove()
     if (r.mascarado) { const s = el('small', 'A IA recebeu: ' + r.enviado); me.append(s) }
     const b = testBubble(r.resposta || '—')
