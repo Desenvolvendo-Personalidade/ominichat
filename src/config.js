@@ -15,6 +15,10 @@ export const env = {
   openaiApiKey: process.env.OPENAI_API_KEY || '',
   openaiBaseUrl: process.env.OPENAI_BASE_URL || 'https://api.openai.com/v1',
   dataDir: process.env.DATA_DIR || './data',
+  // Supabase (etapa 3). Com os três preenchidos, os dados vão para o banco em vez de DATA_DIR.
+  supabaseUrl: process.env.SUPABASE_URL || '',
+  supabaseServiceKey: process.env.SUPABASE_SERVICE_KEY || '',
+  empresaId: process.env.EMPRESA_ID || '',
   port: Number(process.env.PORT) || 3000,
   preview: process.env.PREVIEW === '1',
 }

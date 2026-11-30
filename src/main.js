@@ -2,14 +2,29 @@
 
 import { env } from './config.js'
 import { createStore } from './store.js'
+import { createSupabaseStore } from './store-supabase.js'
 import { createBitrixClient } from './bitrix.js'
 import { createOpenAIClient } from './openai.js'
 import { createBot } from './bot.js'
 import { createWebServer } from './web.js'
 
+// Supabase quando configurado; senão, arquivos em DATA_DIR.
+function openStore() {
+  if (env.supabaseUrl && env.supabaseServiceKey && env.empresaId) {
+    const store = createSupabaseStore({ url: env.supabaseUrl, serviceKey: env.supabaseServiceKey, empresaId: env.empresaId })
+    const clean = () => store.cleanup().catch(err => console.error('[limpeza]', err.message))
+    clean()
+    setInterval(clean, 60 * 60 * 1000).unref()
+    console.log('Dados no Supabase.')
+    return store
+  }
+  if (env.supabaseUrl || env.empresaId) console.warn('Supabase incompleto (falta SUPABASE_URL, SUPABASE_SERVICE_KEY ou EMPRESA_ID): usando arquivos.')
+  return createStore(env.dataDir)
+}
+
 // Modo de visualização local: só a tela de configuração, sem receber mensagens.
 function startPreview() {
-  const store = createStore(env.dataDir)
+  const store = openStore()
   const bitrix = { listOpenlines: async () => [{ id: 25, name: '0800 - Plantão de Atendimento (exemplo)' }] }
   const ai = createOpenAIClient({ apiKey: env.openaiApiKey, baseUrl: env.openaiBaseUrl })
   createWebServer({ store, vibe: bitrix, status: () => ({ preview: true }), listModels: ai.listModels, ai }).listen(env.port, () => {
@@ -22,7 +37,7 @@ function startBot() {
     console.warn('OPENAI_API_KEY ainda não definida: toda mensagem será transferida para um atendente.')
   }
 
-  const store = createStore(env.dataDir)
+  const store = openStore()
   const bitrix = createBitrixClient({ webhookUrl: env.bitrixWebhookUrl, botId: env.botId, botToken: env.botToken })
   const ai = createOpenAIClient({ apiKey: env.openaiApiKey, baseUrl: env.openaiBaseUrl })
   const bot = createBot({ store, vibe: bitrix, ai })

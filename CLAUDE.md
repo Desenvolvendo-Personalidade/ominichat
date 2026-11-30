@@ -22,10 +22,11 @@ empresa brasileira "Omnichat" no mesmo segmento, então checar o INPI antes de u
 ## Comandos
 
 ```bash
-npm test          # testes (node --test), 60 testes
+npm test          # testes (node --test), 65 testes
 npm run preview   # só a tela de configuração, sem receber mensagens (porta 3000)
 npm start         # bot completo (lê .env: BITRIX_WEBHOOK_URL, BOT_TOKEN, BOT_ID, WEBHOOK_SECRET, OPENAI_API_KEY)
 npm run registrar # registra o bot no Bitrix (sem BOT_ID) ou atualiza o endereço (com BOT_ID); exige PUBLIC_URL https
+npm run migrar    # leva DATA_DIR para o Supabase (uma vez, depois do SQL); imprime o EMPRESA_ID
 ```
 
 Node >= 22, ES modules, sem dependências externas.
@@ -46,6 +47,8 @@ Node >= 22, ES modules, sem dependências externas.
   (`empresa.json`, alertas de crise) + agentes (`agentes.json`, cada canal com um só agente) + estado e log.
   `getSettings`/`updateSettings` = empresa + primeiro agente (compatibilidade até a tela de vários agentes).
   O `settings.json` antigo é convertido na primeira abertura (não é apagado).
+- `src/store-supabase.js` — mesma interface no Supabase (API REST, chave `service_role`), usada quando
+  `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` e `EMPRESA_ID` estão no `.env`; limpeza de hora em hora (`limpar_dados`).
 - `supabase/migrations/001_inicial.sql` — tabelas do Supabase (RLS em tudo, acesso só `service_role`).
 - `src/web.js` + `src/page.html` — tela de configuração (**sem login hoje**: só abre por `localhost`;
   por túnel/internet responde 403 até a etapa 4).
