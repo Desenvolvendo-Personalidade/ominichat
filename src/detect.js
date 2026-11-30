@@ -27,6 +27,13 @@ const CRISIS_PATTERNS = [
   /\btirar (a minha|minha) (propria )?vida\b/,
   /\bdar fim (a|na) (minha )?vida\b/,
   /\bsumir (de vez|para sempre|pra sempre)\b/,
+  // Frases indiretas. Podem dar alarme falso ("não aguento mais esperar"), mas a regra é
+  // errar para o lado de chamar uma pessoa.
+  /\bnao (aguento|suporto) mais\b/,
+  /\b(quero|queria|vou|preciso) sumir\b/,
+  /\bcansad[oa] de viver\b/,
+  /\b(nao vejo|sem) sentido (em|na|pra|para) (minha )?vida\b/,
+  /\b(vida|viver) nao (tem|faz) (mais )?sentido\b/,
   /\bme (cortar|cortei|corto|machucar|machuquei|machuco|ferir|feri)\b/,
   /\bautolesao\b/,
   /\bautomutila/,

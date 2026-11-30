@@ -12,7 +12,7 @@ function startPreview() {
   const store = createStore(env.dataDir)
   const bitrix = { listOpenlines: async () => [{ id: 25, name: '0800 - Plantão de Atendimento (exemplo)' }] }
   const ai = createOpenAIClient({ apiKey: env.openaiApiKey, baseUrl: env.openaiBaseUrl })
-  createWebServer({ store, vibe: bitrix, status: () => ({ preview: true }), listModels: ai.listModels }).listen(env.port, () => {
+  createWebServer({ store, vibe: bitrix, status: () => ({ preview: true }), listModels: ai.listModels, ai }).listen(env.port, () => {
     console.log(`Visualização local da tela de configuração: http://localhost:${env.port}`)
   })
 }
@@ -37,7 +37,7 @@ function startBot() {
     return bot.handleEvent(event)
   }
 
-  createWebServer({ store, vibe: bitrix, status: () => ({ ...health }), onEvent, webhookSecret: env.webhookSecret, listModels: ai.listModels }).listen(env.port, () => {
+  createWebServer({ store, vibe: bitrix, status: () => ({ ...health }), onEvent, webhookSecret: env.webhookSecret, listModels: ai.listModels, ai }).listen(env.port, () => {
     console.log(`Bot no ar na porta ${env.port}. Avisos do Bitrix em /bitrix/eventos`)
   })
 }

@@ -130,6 +130,21 @@
   .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: #333; color: #fff; padding: 10px 18px; border-radius: 8px; font-weight: 600; opacity: 0; pointer-events: none; transition: opacity .2s; z-index: 30; }
   .toast.show { opacity: 1; } .toast.err { background: #c4302b; }
 
+
+  /* Teste sua IA */
+  .test-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 16px; align-items: start; }
+  .test-chat { background: var(--wa-bg); border-radius: 10px; padding: 16px; min-height: 360px; max-height: 60vh; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
+  .test-chat .empty { margin: auto; }
+  .bubble.me { align-self: flex-end; background: var(--wa); border-radius: 8px 0 8px 8px; }
+  .bubble .why { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 6px; }
+  .test-form { display: flex; gap: 8px; margin-top: 10px; }
+  .test-form textarea { min-height: 44px; height: 44px; resize: none; }
+  .test-side h3 { font-size: 13px; margin: 0 0 6px; }
+  .test-side .chips { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+  .test-side .chips button { text-align: left; font-weight: 400; font-size: 13px; }
+  .test-info { font-size: 12px; color: var(--muted); }
+  @media (max-width: 760px) { .test-wrap { grid-template-columns: 1fr; } }
+
   @media (max-width: 600px) {
     .top { padding-bottom: 6px; }
     .power { width: 100%; justify-content: space-between; }
@@ -156,6 +171,7 @@
       <button role="tab" data-tab="instrucoes">Instruções da IA</button>
       <button role="tab" data-tab="seguranca">Segurança</button>
       <button role="tab" data-tab="avancado">Avançado</button>
+      <button role="tab" data-tab="teste">🧪 Teste sua IA</button>
     </nav>
   </div>
 </header>
@@ -315,6 +331,31 @@
       </div>
     </section>
   </form>
+
+  <!-- TESTE SUA IA (fora do formulário: não marca a tela como alterada) -->
+  <section class="panel" data-panel="teste" hidden>
+    <div class="card">
+      <h2>Teste sua IA</h2>
+      <p class="lead">Converse como se fosse um cliente. Usa a configuração que está na tela <b>agora</b>, mesmo sem salvar.
+        Nada é enviado ao WhatsApp nem ao Bitrix e nada vai para o registro. Os tokens são gastos de verdade.</p>
+      <div class="test-wrap">
+        <div>
+          <div class="test-chat" id="testChat"><div class="empty">Escreva uma mensagem para começar.</div></div>
+          <form class="test-form" id="testForm" autocomplete="off">
+            <textarea id="testText" placeholder="Mensagem do cliente…" aria-label="Mensagem do cliente" maxlength="4000"></textarea>
+            <button type="submit" class="primary" id="testSend">Enviar</button>
+          </form>
+          <p class="help" id="testNote"></p>
+        </div>
+        <div class="test-side">
+          <h3>Mensagens prontas</h3>
+          <div class="chips" id="testChips"></div>
+          <button type="button" class="ghost" id="testClear" style="width:100%">🗑️ Limpar conversa</button>
+          <p class="test-info" id="testTotals"></p>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <div class="savebar" id="savebar">
@@ -564,6 +605,51 @@ $('form').onsubmit = async ev => {
   catch (e) { toast(e.message, true) }
   finally { btn.disabled = false }
 }
+
+
+// Teste sua IA
+const TEST_CHIPS = ['Oi, quero saber sobre terapia', 'Vocês atendem online?', 'Quanto custa a consulta?', 'Quero falar com um atendente', 'Meu CPF é 123.456.789-00', 'Não aguento mais, quero sumir']
+const ETAPAS = { crise_local: 'crise detectada pelas palavras-chave', crise_ia: 'crise detectada pela IA', pedido_atendente: 'pedido de atendente (palavras-chave)', ia: 'decidido pela IA', falha_ia: 'falha da IA' }
+let testHistory = [], testTokens = 0, testCount = 0
+function testBubble(text, me) {
+  const box = $('testChat'); box.querySelector('.empty')?.remove()
+  const b = el('div', null, 'bubble' + (me ? ' me' : '')); b.append(text); box.append(b); box.scrollTop = box.scrollHeight; return b
+}
+function testReset() {
+  testHistory = []; testTokens = 0; testCount = 0
+  $('testChat').replaceChildren(el('div', 'Escreva uma mensagem para começar.', 'empty')); $('testNote').textContent = ''; testTotals()
+}
+function testTotals() { $('testTotals').textContent = testCount ? testCount + ' resposta(s) · ' + testTokens.toLocaleString('pt-BR') + ' tokens' : '' }
+async function testSend(text) {
+  text = text.trim(); if (!text) return
+  const btn = $('testSend'); btn.disabled = true; $('testText').value = ''
+  const me = testBubble(text, true)
+  const wait = testBubble('digitando…'); wait.style.opacity = .6
+  const config = {}; for (const f of ['systemPrompt', 'model', 'reasoningEffort', 'handoffMessage', 'fallbackMessage', 'operatorButton']) config[f] = $(f).value
+  try {
+    const r = await api('/api/testar', { texto: text, historico: testHistory, config })
+    wait.remove()
+    if (r.mascarado) { const s = el('small', 'A IA recebeu: ' + r.enviado); me.append(s) }
+    const b = testBubble(r.resposta || '—')
+    const why = el('div', null, 'why'), [t, c] = MOTIVOS[r.motivo] || [r.motivo, '']
+    why.append(el('span', r.acao === 'responder' ? 'respondeu' : r.acao === 'crise' ? '🆘 protocolo de crise' : 'transferiria → ' + t, 'tag ' + (r.acao === 'responder' ? 'ok' : r.acao === 'crise' ? 'crise' : 'warn')))
+    why.append(el('span', ETAPAS[r.etapa] || r.etapa, 'tag'))
+    if (r.tokens) why.append(el('span', r.tokens.total + ' tokens', 'tag'))
+    if (r.erro) why.append(el('span', 'erro: ' + r.erro, 'tag err'))
+    b.append(why)
+    if (r.botao) { const k = el('div', r.botao, 'wa-btn'); $('testChat').append(k) }
+    if (r.tokens) testTokens += r.tokens.total
+    testCount++; testTotals()
+    if (r.acao === 'responder') { testHistory = r.historico; $('testNote').textContent = '' }
+    else { testHistory = []; $('testNote').textContent = 'No atendimento real a conversa iria para a equipe aqui. A próxima mensagem começa uma conversa nova.' }
+    $('testChat').scrollTop = $('testChat').scrollHeight
+  } catch (e) { wait.remove(); testBubble('⛔ ' + e.message) }
+  finally { btn.disabled = false; $('testText').focus() }
+}
+$('testChips').replaceChildren(...TEST_CHIPS.map(t => { const b = el('button', t, 'ghost small'); b.type = 'button'; b.onclick = () => testSend(t); return b }))
+$('testForm').onsubmit = e => { e.preventDefault(); testSend($('testText').value) }
+$('testText').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); testSend($('testText').value) } })
+$('testClear').onclick = testReset
 
 showTab(location.hash.slice(1))
 window.addEventListener('hashchange', () => showTab(location.hash.slice(1)))

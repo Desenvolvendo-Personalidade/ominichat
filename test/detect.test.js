@@ -13,6 +13,13 @@ test('reconhece frases de risco à vida (com e sem acento)', () => {
     'meu marido me bate todo dia',
     'estou sendo agredida em casa',
     'NAO QUERO VIVER',
+    'Não aguento mais, quero sumir',
+    'nao aguento mais',
+    'não suporto mais isso',
+    'queria sumir',
+    'estou cansada de viver',
+    'não vejo sentido na vida',
+    'a vida não tem mais sentido',
   ]) assert.equal(isCrisis(t), true, t)
 })
 

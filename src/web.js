@@ -7,6 +7,9 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { parseFormBody, toBotEvent, validSecret } from './webhook.js'
+import { simulate } from './simulate.js'
+import { HISTORY_LIMIT } from './config.js'
+import { redactPII } from './detect.js'
 
 const PAGE = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'page.html'), 'utf8')
 
@@ -21,6 +24,8 @@ const EDITABLE = {
   fallbackMessage: v => v.trim().length > 0 && v.length <= 1000,
   operatorButton: v => v.trim().length > 0 && v.length <= 50,
 }
+
+const TEST_FIELDS = ['systemPrompt', 'model', 'reasoningEffort', 'handoffMessage', 'fallbackMessage', 'operatorButton']
 
 function send(res, status, body, type = 'application/json; charset=utf-8') {
   res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
@@ -62,8 +67,9 @@ function summarize(entries) {
 const MODELS_TTL = 60 * 60 * 1000
 
 // vibe: cliente da API do Bitrix (bitrix.js). onEvent: processa um aviso do Bitrix.
+// ai: cliente de IA (openai.js), usado pelo "Teste sua IA".
 // listModels: busca os modelos do provedor de IA (openai.js); guardados por 1 hora.
-export function createWebServer({ store, vibe, status, onEvent, webhookSecret, listModels, logger = console }) {
+export function createWebServer({ store, vibe, status, onEvent, webhookSecret, listModels, ai, logger = console }) {
   let linesCache = null
   let modelsCache = null
 
@@ -128,6 +134,25 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
           const settings = store.updateSettings({ enabled: Boolean(body.enabled) })
           store.appendLog({ data: new Date().toISOString(), evento: settings.enabled ? 'bot_ligado' : 'bot_desligado', por: who })
           return send(res, 200, { settings })
+        }
+
+        // Teste sua IA: usa a configuração enviada pela tela (pode não estar salva).
+        if (url.pathname === '/api/testar') {
+          if (!ai) return send(res, 503, { erro: 'IA indisponível neste modo.' })
+          const text = String(body.texto || '').trim()
+          if (!text || text.length > 4000) return send(res, 400, { erro: 'Escreva uma mensagem (até 4.000 caracteres).' })
+          const settings = { ...store.getSettings() }
+          for (const key of TEST_FIELDS) {
+            if (body.config?.[key] === undefined) continue
+            const value = String(body.config[key])
+            if (!EDITABLE[key](value)) return send(res, 400, { erro: `Valor inválido em "${key}"` })
+            settings[key] = value
+          }
+          const history = (Array.isArray(body.historico) ? body.historico : [])
+            .filter(m => m && ['user', 'assistant'].includes(m.role) && typeof m.content === 'string')
+            .slice(-HISTORY_LIMIT)
+            .map(m => ({ role: m.role, content: redactPII(m.content.slice(0, 4000)) }))
+          return send(res, 200, await simulate({ ai, settings, history, text }))
         }
 
         if (url.pathname === '/api/settings') {
