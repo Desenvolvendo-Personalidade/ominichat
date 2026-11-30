@@ -15,7 +15,7 @@ test('mensagem comum: IA responde com botão de atendente e registra tokens', as
   assert.equal(vibe.calls[0].message, ANSWER.resposta)
   assert.equal(vibe.calls[0].keyboard[0].ACTION_VALUE, '/operador')
 
-  const [entry] = store.readLog()
+  const [entry] = await store.readLog()
   assert.equal(entry.transferido, false)
   assert.equal(entry.tokens.total, 120)
   assert.equal(entry.modelo, 'gpt-5-mini')
@@ -55,7 +55,7 @@ test('cliente pede atendente: transfere sem chamar a IA e para de responder', as
   assert.equal(ai.calls.length, 0)
   assert.deepEqual(fns(vibe), ['sendMessage', 'handToOperator'])
   assert.equal(vibe.calls[1].chatId, '55')
-  assert.equal(store.readLog()[0].motivo, 'pedido_cliente')
+  assert.equal((await store.readLog())[0].motivo, 'pedido_cliente')
 
   await bot.handleEvent(msgEvent('Alô?'))
   assert.equal(ai.calls.length, 0)
@@ -75,7 +75,7 @@ for (const motivo of ['nao_sabe', 'clinico', 'pedido_cliente']) {
     await bot.handleEvent(msgEvent('Quanto custa a avaliação neuropsicológica?'))
     assert.deepEqual(fns(vibe), ['sendMessage', 'handToOperator'])
     assert.equal(vibe.calls[0].keyboard, undefined)
-    const [entry] = store.readLog()
+    const [entry] = await store.readLog()
     assert.equal(entry.transferido, true)
     assert.equal(entry.motivo, motivo)
     assert.equal(entry.tokens.total, 120)
@@ -89,7 +89,7 @@ test('falha da OpenAI: mensagem educada, transfere e registra a falha', async ()
   assert.deepEqual(fns(vibe), ['sendMessage', 'handToOperator'])
   assert.match(vibe.calls[0].message, /instabilidade/)
   assert.doesNotMatch(vibe.calls[0].message, /503|unavailable/i)
-  const [entry] = store.readLog()
+  const [entry] = await store.readLog()
   assert.equal(entry.motivo, 'falha_openai')
   assert.equal(entry.transferido, true)
   assert.equal(entry.erro, '503')
@@ -108,7 +108,7 @@ test('CRISE por palavra-chave: CVV, transferência, alerta urgente e o bot para'
   assert.deepEqual(alerts.map(a => a.userId), ['7', '9'])
   assert.match(alerts[0].message, /URGENTE/)
 
-  const [entry] = store.readLog()
+  const [entry] = await store.readLog()
   assert.equal(entry.motivo, 'crise')
   assert.equal(entry.urgente, true)
   assert.equal(entry.transferido, true)
@@ -123,7 +123,7 @@ test('CRISE detectada pela IA aciona o mesmo protocolo', async () => {
   await bot.handleEvent(msgEvent('ninguém ia sentir minha falta se eu sumisse'))
   assert.equal(vibe.calls[0].message, CRISIS_MESSAGE)
   assert.ok(fns(vibe).includes('notifyUser'))
-  assert.equal(store.readLog()[0].tokens.total, 120)
+  assert.equal((await store.readLog())[0].tokens.total, 120)
 })
 
 test('CRISE com usuário de crise configurado transfere direto para ele', async () => {
@@ -139,7 +139,7 @@ test('CRISE com falha na transferência: alerta diz que a transferência falhou'
   await bot.handleEvent(msgEvent('vou me cortar hoje'))
   const alert = vibe.calls.find(c => c.fn === 'notifyUser')
   assert.match(alert.message, /FALHOU/)
-  assert.equal(store.readLog()[0].transferido, false)
+  assert.equal((await store.readLog())[0].transferido, false)
 })
 
 test('bot desligado: transfere em silêncio, sem IA; crise ainda recebe o CVV', async () => {
@@ -147,7 +147,7 @@ test('bot desligado: transfere em silêncio, sem IA; crise ainda recebe o CVV', 
   await bot.handleEvent(msgEvent('Bom dia', { chatId: 1 }))
   assert.equal(ai.calls.length, 0)
   assert.deepEqual(fns(vibe), ['handToOperator'])
-  assert.equal(store.readLog()[0].motivo, 'bot_desligado')
+  assert.equal((await store.readLog())[0].motivo, 'bot_desligado')
 
   await bot.handleEvent(msgEvent('quero morrer', { chatId: 2 }))
   assert.ok(vibe.calls.some(c => c.message === CRISIS_MESSAGE))
@@ -204,14 +204,14 @@ test('áudio ou arquivo sem texto vai para atendente', async () => {
   await bot.handleEvent(msgEvent(''))
   assert.equal(ai.calls.length, 0)
   assert.ok(fns(vibe).includes('handToOperator'))
-  assert.equal(store.readLog()[0].motivo, 'midia')
+  assert.equal((await store.readLog())[0].motivo, 'midia')
 })
 
 test('falha ao enviar a resposta: transfere para não deixar o cliente sem retorno', async () => {
   const { bot, vibe, store } = setup({ vibeOpts: { failSend: true } })
   await bot.handleEvent(msgEvent('oi'))
   assert.ok(fns(vibe).includes('handToOperator'))
-  assert.equal(store.readLog()[0].motivo, 'falha_envio')
+  assert.equal((await store.readLog())[0].motivo, 'falha_envio')
 })
 
 test('conversa reaberta: mensagem que chega ANTES do aviso de entrada é atendida', async () => {

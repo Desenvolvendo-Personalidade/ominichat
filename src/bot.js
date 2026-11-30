@@ -19,8 +19,8 @@ function splitIds(value) {
 }
 
 export function createBot({ store, vibe, ai, now = () => new Date(), logger = console }) {
-  function log(entry) {
-    store.appendLog({ data: now().toISOString(), ...entry })
+  async function log(entry) {
+    await store.appendLog({ data: now().toISOString(), ...entry })
   }
 
   async function safe(label, fn) {
@@ -42,8 +42,8 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (message) await safe('mensagem', () => vibe.sendMessage(dialogId, message))
     const result = await safe('transferir', () => vibe.handToOperator(chatId))
     const falhou = Boolean(result?.error)
-    store.setChat(chatId, { mode: 'human', history: [], since: now().toISOString() })
-    log({ chat: chatId, ...entry, transferido: !falhou, motivo, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
+    await store.setChat(chatId, { mode: 'human', history: [], since: now().toISOString() })
+    await log({ chat: chatId, ...entry, transferido: !falhou, motivo, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
     if (falhou) {
       await notifyAlerts(settings, `⚠️ O bot não conseguiu transferir o chat ${chatId} do Canal Aberto para um atendente. Verifique a conversa.`)
     }
@@ -59,8 +59,8 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (result?.error) result = await safe('transferir', () => vibe.handToOperator(chatId))
     const falhou = Boolean(result?.error)
 
-    store.setChat(chatId, { mode: 'crisis', history: [], crisisAt: now().toISOString() })
-    log({ chat: chatId, ...entry, transferido: !falhou, motivo: 'crise', urgente: true, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
+    await store.setChat(chatId, { mode: 'crisis', history: [], crisisAt: now().toISOString() })
+    await log({ chat: chatId, ...entry, transferido: !falhou, motivo: 'crise', urgente: true, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
 
     await notifyAlerts(
       settings,
@@ -72,21 +72,21 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
   async function onJoin(data) {
     const chat = data.chat
     if (chat?.entityType !== 'LINES') return
-    const settings = store.getSettings()
+    const settings = await store.getSettings()
     if (settings.lineId && lineIdOf(chat) !== String(settings.lineId)) return
 
     const chatId = String(chat.id)
-    const previous = store.getChat(chatId)
+    const previous = await store.getChat(chatId)
     const crisisRecent = previous.mode === 'crisis' && now() - new Date(previous.crisisAt) < CRISIS_LOCK_DAYS * DAY_MS
 
     if (crisisRecent) {
       // Cliente que passou pelo protocolo de crise recentemente vai direto para um humano.
       await safe('transferir', () => vibe.handToOperator(chatId))
-      log({ chat: chatId, transferido: true, motivo: 'historico_crise', urgente: true })
+      await log({ chat: chatId, transferido: true, motivo: 'historico_crise', urgente: true })
       await notifyAlerts(settings, `🚨 Cliente que acionou o protocolo de crise nos últimos ${CRISIS_LOCK_DAYS} dias voltou a escrever no Canal Aberto (chat ${chatId}). Conversa enviada direto para atendimento humano.`)
       return
     }
-    store.setChat(chatId, { mode: 'bot', history: [] })
+    await store.setChat(chatId, { mode: 'bot', history: [] })
   }
 
   async function onMessage(data) {
@@ -95,14 +95,14 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (message.isSystem || String(message.authorId) === String(bot?.id)) return
     if (chat.entityType !== 'LINES') return
 
-    const settings = store.getSettings()
+    const settings = await store.getSettings()
     if (settings.lineId && lineIdOf(chat) !== String(settings.lineId)) return
-    if (!store.markSeen(`m:${message.id}`)) return
+    if (!await store.markSeen(`m:${message.id}`)) return
 
     const chatId = String(chat.id)
     const dialogId = chat.dialogId || `chat${chatId}`
     const text = String(message.text || '').trim()
-    let state = store.getChat(chatId)
+    let state = await store.getChat(chatId)
 
     // A crise vem antes de tudo: mesmo com o bot desligado ou com a conversa marcada como
     // "com uma pessoa", nunca passa sem o aviso do CVV e o alerta urgente.
@@ -166,11 +166,11 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (sent?.error) {
       return handOff({ chatId, dialogId, settings, motivo: 'falha_envio', entry })
     }
-    store.setChat(chatId, {
+    await store.setChat(chatId, {
       mode: 'bot',
       history: [...history, { role: 'assistant', content: decision.resposta }].slice(-HISTORY_LIMIT),
     })
-    log({ chat: chatId, ...entry, transferido: false, motivo: 'nenhum' })
+    await log({ chat: chatId, ...entry, transferido: false, motivo: 'nenhum' })
   }
 
   return {

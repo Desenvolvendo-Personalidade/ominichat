@@ -6,9 +6,9 @@ import { createBot } from '../src/bot.js'
 
 export function tempStore(settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'olbot-'))
-  const store = createStore(dir)
-  store.updateSettings({ alertUserIds: '7, 9', ...settings })
-  return store
+  // Grava no formato antigo (settings.json): o store converte em empresa + agente na abertura.
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ alertUserIds: '7, 9', ...settings }))
+  return createStore(dir)
 }
 
 export function fakeVibe({ failTransfer = false, failSend = false } = {}) {

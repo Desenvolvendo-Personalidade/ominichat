@@ -22,7 +22,7 @@ empresa brasileira "Omnichat" no mesmo segmento, então checar o INPI antes de u
 ## Comandos
 
 ```bash
-npm test          # testes (node --test), 51 testes
+npm test          # testes (node --test), 60 testes
 npm run preview   # só a tela de configuração, sem receber mensagens (porta 3000)
 npm start         # bot completo (lê .env: BITRIX_WEBHOOK_URL, BOT_TOKEN, BOT_ID, WEBHOOK_SECRET, OPENAI_API_KEY)
 npm run registrar # registra o bot no Bitrix (sem BOT_ID) ou atualiza o endereço (com BOT_ID); exige PUBLIC_URL https
@@ -42,7 +42,11 @@ Node >= 22, ES modules, sem dependências externas.
 - `src/bot.js` — lógica do atendimento (eventos `ONIMBOTV2MESSAGEADD` / `ONIMBOTV2JOINCHAT`).
 - `src/openai.js` — chamada à OpenAI que devolve `{ decision: { acao, motivo, resposta }, usage }`.
 - `src/detect.js` — detecção de crise, pedido de humano e mascaramento de dados pessoais.
-- `src/store.js` — persistência em **arquivos JSON** em `DATA_DIR` (settings, estado, log).
+- `src/store.js` — persistência em **arquivos JSON** em `DATA_DIR`, interface assíncrona: empresa
+  (`empresa.json`, alertas de crise) + agentes (`agentes.json`, cada canal com um só agente) + estado e log.
+  `getSettings`/`updateSettings` = empresa + primeiro agente (compatibilidade até a tela de vários agentes).
+  O `settings.json` antigo é convertido na primeira abertura (não é apagado).
+- `supabase/migrations/001_inicial.sql` — tabelas do Supabase (RLS em tudo, acesso só `service_role`).
 - `src/web.js` + `src/page.html` — tela de configuração (**sem login hoje**: só abre por `localhost`;
   por túnel/internet responde 403 até a etapa 4).
 - `src/config.js` — variáveis de ambiente, prompt padrão, mensagem de crise, configurações padrão.

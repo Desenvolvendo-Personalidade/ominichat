@@ -52,7 +52,7 @@ test('/api/testar usa a configuração da tela sem salvar nem registrar', async 
   await new Promise(r => server.listen(0, r))
   const base = `http://127.0.0.1:${server.address().port}`
   try {
-    const before = store.getSettings().systemPrompt
+    const before = (await store.getSettings()).systemPrompt
     const res = await fetch(base + '/api/testar', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -61,8 +61,8 @@ test('/api/testar usa a configuração da tela sem salvar nem registrar', async 
     assert.equal(res.status, 200)
     assert.equal((await res.json()).acao, 'responder')
     assert.equal(ai.calls[0].systemPrompt, 'Prompt de rascunho para teste da tela')
-    assert.equal(store.getSettings().systemPrompt, before)
-    assert.equal(store.readLog(Infinity).length, 0)
+    assert.equal((await store.getSettings()).systemPrompt, before)
+    assert.equal((await store.readLog(Infinity)).length, 0)
 
     const bad = await fetch(base + '/api/testar', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ texto: '' }) })
     assert.equal(bad.status, 400)

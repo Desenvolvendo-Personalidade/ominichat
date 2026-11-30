@@ -99,12 +99,12 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
       if (req.method === 'GET' && url.pathname === '/') return send(res, 200, PAGE, 'text/html; charset=utf-8')
 
       if (req.method === 'GET' && url.pathname === '/api/state') {
-        const all = store.readLog(Infinity)
+        const all = await store.readLog(Infinity)
         if (!linesCache) {
           linesCache = await vibe.listOpenlines().catch(() => null)
         }
         return send(res, 200, {
-          settings: store.getSettings(),
+          settings: await store.getSettings(),
           resumo: summarize(all),
           log: all.slice(0, 200),
           linhas: (linesCache || []).map(l => ({ id: String(l.id), nome: l.lineName || l.name || `Linha ${l.id}` })),
@@ -131,8 +131,8 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
         const who = 'acesso local'
 
         if (url.pathname === '/api/enabled') {
-          const settings = store.updateSettings({ enabled: Boolean(body.enabled) })
-          store.appendLog({ data: new Date().toISOString(), evento: settings.enabled ? 'bot_ligado' : 'bot_desligado', por: who })
+          const settings = await store.updateSettings({ enabled: Boolean(body.enabled) })
+          await store.appendLog({ data: new Date().toISOString(), evento: settings.enabled ? 'bot_ligado' : 'bot_desligado', por: who })
           return send(res, 200, { settings })
         }
 
@@ -141,7 +141,7 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
           if (!ai) return send(res, 503, { erro: 'IA indisponível neste modo.' })
           const text = String(body.texto || '').trim()
           if (!text || text.length > 4000) return send(res, 400, { erro: 'Escreva uma mensagem (até 4.000 caracteres).' })
-          const settings = { ...store.getSettings() }
+          const settings = { ...(await store.getSettings()) }
           for (const key of TEST_FIELDS) {
             if (body.config?.[key] === undefined) continue
             const value = String(body.config[key])
@@ -163,8 +163,8 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
             if (!valid(value)) return send(res, 400, { erro: `Valor inválido em "${key}"` })
             patch[key] = value
           }
-          const settings = store.updateSettings(patch)
-          store.appendLog({ data: new Date().toISOString(), evento: 'configuracao_alterada', campos: Object.keys(patch), por: who })
+          const settings = await store.updateSettings(patch)
+          await store.appendLog({ data: new Date().toISOString(), evento: 'configuracao_alterada', campos: Object.keys(patch), por: who })
           return send(res, 200, { settings })
         }
       }

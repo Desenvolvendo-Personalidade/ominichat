@@ -56,7 +56,7 @@ test('pela internet a tela de configuração fica bloqueada', async () => {
   assert.equal((await remote('/')).status, 403)
   assert.equal((await remote('/api/state')).status, 403)
   assert.equal((await remote('/api/enabled', { method: 'POST', type: 'application/json', body: '{"enabled":false}' })).status, 403)
-  assert.equal(store.getSettings().enabled, true)
+  assert.equal((await store.getSettings()).enabled, true)
 })
 
 test('no próprio computador vê a página e o estado, sem chaves', async () => {
@@ -70,19 +70,19 @@ test('no próprio computador vê a página e o estado, sem chaves', async () => 
 
 test('liga/desliga e registra no log', async () => {
   assert.equal((await post('/api/enabled', { enabled: false })).status, 200)
-  assert.equal(store.getSettings().enabled, false)
-  assert.equal(store.readLog()[0].evento, 'bot_desligado')
+  assert.equal((await store.getSettings()).enabled, false)
+  assert.equal((await store.readLog())[0].evento, 'bot_desligado')
   await post('/api/enabled', { enabled: true })
-  assert.equal(store.getSettings().enabled, true)
+  assert.equal((await store.getSettings()).enabled, true)
 })
 
 test('salva prompt e modelo; rejeita valores inválidos', async () => {
   assert.equal((await post('/api/settings', { systemPrompt: 'Novo prompt de sistema editado.', model: 'gpt-5-nano' })).status, 200)
-  assert.equal(store.getSettings().systemPrompt, 'Novo prompt de sistema editado.')
-  assert.equal(store.getSettings().model, 'gpt-5-nano')
+  assert.equal((await store.getSettings()).systemPrompt, 'Novo prompt de sistema editado.')
+  assert.equal((await store.getSettings()).model, 'gpt-5-nano')
   assert.equal((await post('/api/settings', { alertUserIds: 'abc' })).status, 400)
   assert.equal((await post('/api/settings', { enabled: false, foo: 1 })).status, 200)
-  assert.equal(store.getSettings().enabled, true, 'enabled só muda pelo botão')
+  assert.equal((await store.getSettings()).enabled, true, 'enabled só muda pelo botão')
 })
 
 test('aviso do Bitrix com o segredo certo é aceito e convertido', async () => {
