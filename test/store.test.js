@@ -26,13 +26,14 @@ test('converte o settings.json antigo em empresa + agente, sem apagar o arquivo'
   assert.equal((await createStore(d).listAgents())[0].id, agent.id)
 })
 
-test('vários agentes: cada canal tem um dono e o agente sem canal atende o resto', async () => {
+test('vários agentes: cada canal tem um dono e canal sem dono não tem agente', async () => {
   const store = createStore(dir())
   const [geral] = await store.listAgents()
   const comercial = await store.createAgent({ nome: 'Comercial', lineIds: ['59', '59', 'x'] })
   assert.deepEqual(comercial.lineIds, ['59'])
   assert.equal((await store.agentForLine('59')).id, comercial.id)
-  assert.equal((await store.agentForLine('25')).id, geral.id)
+  assert.equal(await store.agentForLine('25'), null)
+  assert.equal(geral.lineIds.length, 0)
   await assert.rejects(store.updateAgent(geral.id, { lineIds: ['59'] }), { code: 'CANAL_EM_USO' })
   assert.equal(await store.deleteAgent(comercial.id), true)
   await assert.rejects(store.deleteAgent(geral.id))

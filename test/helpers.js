@@ -7,7 +7,8 @@ import { createBot } from '../src/bot.js'
 export function tempStore(settings = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'olbot-'))
   // Grava no formato antigo (settings.json): o store converte em empresa + agente na abertura.
-  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ alertUserIds: '7, 9', ...settings }))
+  // O agente atende o canal 3 (o mesmo de msgEvent), já que não existe agente "pega tudo".
+  fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify({ alertUserIds: '7, 9', lineId: '3', ...settings }))
   return createStore(dir)
 }
 

@@ -401,7 +401,7 @@ const LABELS = { systemPrompt: 'instruções', model: 'modelo', reasoningEffort:
   crisisTransferUserId: 'transferência de crise', handoffMessage: 'mensagem de transferência', fallbackMessage: 'mensagem de falha', operatorButton: 'botão' }
 const MOTIVOS = { nenhum: ['respondido pelo bot', 'ok'], pedido_cliente: ['cliente pediu atendente', 'warn'], nao_sabe: ['IA não sabia', 'warn'],
   clinico: ['assunto clínico', 'warn'], crise: ['CRISE', 'crise'], falha_openai: ['falha da IA', 'err'], bot_desligado: ['bot desligado', 'warn'],
-  midia: ['áudio/arquivo', 'warn'], historico_crise: ['histórico de crise', 'crise'], falha_envio: ['falha ao enviar', 'err'] }
+  midia: ['áudio/arquivo', 'warn'], historico_crise: ['histórico de crise', 'crise'], falha_envio: ['falha ao enviar', 'err'], canal_sem_agente: ['canal sem agente', 'warn'] }
 const EVENTOS = { bot_ligado: 'Bot ligado', bot_desligado: 'Bot desligado', configuracao_alterada: 'Configuração alterada' }
 let enabled = null, saved = {}, lastData = null, filter = 'todos', models = null, comboQuery = ''
 

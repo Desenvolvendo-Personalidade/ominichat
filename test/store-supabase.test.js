@@ -80,12 +80,12 @@ test('estado da conversa vai e volta (inclui crise)', async () => {
   assert.equal(c.crisisAt, '2026-11-30T10:00:00.000Z')
 })
 
-test('canal já usado por outro agente é recusado; agente sem canal atende o resto', async () => {
+test('canal já usado por outro agente é recusado; canal sem dono não tem agente', async () => {
   const { store, geral } = await setup()
   const com = await store.createAgent({ nome: 'Comercial' })
   await assert.rejects(store.updateAgent(com.id, { lineIds: ['25'] }), { code: 'CANAL_EM_USO' })
   assert.equal((await store.agentForLine('25')).id, geral.id)
-  assert.equal((await store.agentForLine('99')).id, com.id)
+  assert.equal(await store.agentForLine('99'), null)
 })
 
 test('updateSettings separa empresa e agente; registro fica sem texto e em ordem', async () => {

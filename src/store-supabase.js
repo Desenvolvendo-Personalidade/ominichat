@@ -133,7 +133,7 @@ export function createSupabaseStore({ url, serviceKey, empresaId, fetchImpl }) {
     async agentForLine(lineId) {
       const line = String(lineId || '')
       const agents = await store.listAgents()
-      return agents.find(a => a.lineIds.includes(line)) || agents.find(a => a.lineIds.length === 0) || null
+      return agents.find(a => a.lineIds.includes(line)) || null
     },
 
     // Compatibilidade: empresa + primeiro agente (igual ao store.js).

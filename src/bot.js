@@ -32,6 +32,15 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     }
   }
 
+  // Configuração do atendimento num canal: empresa (alertas de crise) + agente daquele canal.
+  // Canal sem agente: só a empresa (semAgente). A crise continua valendo; o resto vai para a equipe.
+  async function settingsFor(chat) {
+    const [company, agent] = await Promise.all([store.getCompany(), store.agentForLine(lineIdOf(chat))])
+    if (!agent) return { ...company, agentId: null, semAgente: true }
+    const { id, lineIds, nome, ...fields } = agent
+    return { ...company, ...fields, agentId: id, agentName: nome }
+  }
+
   async function notifyAlerts(settings, message) {
     for (const userId of splitIds(settings.alertUserIds)) {
       await safe('notificacao', () => vibe.notifyUser(userId, message))
@@ -42,8 +51,8 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (message) await safe('mensagem', () => vibe.sendMessage(dialogId, message))
     const result = await safe('transferir', () => vibe.handToOperator(chatId))
     const falhou = Boolean(result?.error)
-    await store.setChat(chatId, { mode: 'human', history: [], since: now().toISOString() })
-    await log({ chat: chatId, ...entry, transferido: !falhou, motivo, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
+    await store.setChat(chatId, { mode: 'human', agentId: settings.agentId, history: [], since: now().toISOString() })
+    await log({ chat: chatId, agentId: settings.agentId, ...entry, transferido: !falhou, motivo, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
     if (falhou) {
       await notifyAlerts(settings, `⚠️ O bot não conseguiu transferir o chat ${chatId} do Canal Aberto para um atendente. Verifique a conversa.`)
     }
@@ -59,8 +68,8 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (result?.error) result = await safe('transferir', () => vibe.handToOperator(chatId))
     const falhou = Boolean(result?.error)
 
-    await store.setChat(chatId, { mode: 'crisis', history: [], crisisAt: now().toISOString() })
-    await log({ chat: chatId, ...entry, transferido: !falhou, motivo: 'crise', urgente: true, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
+    await store.setChat(chatId, { mode: 'crisis', agentId: settings.agentId, history: [], crisisAt: now().toISOString() })
+    await log({ chat: chatId, agentId: settings.agentId, ...entry, transferido: !falhou, motivo: 'crise', urgente: true, ...(falhou ? { erro: 'falha_transferencia' } : {}) })
 
     await notifyAlerts(
       settings,
@@ -72,8 +81,7 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
   async function onJoin(data) {
     const chat = data.chat
     if (chat?.entityType !== 'LINES') return
-    const settings = await store.getSettings()
-    if (settings.lineId && lineIdOf(chat) !== String(settings.lineId)) return
+    const settings = await settingsFor(chat)
 
     const chatId = String(chat.id)
     const previous = await store.getChat(chatId)
@@ -82,11 +90,11 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (crisisRecent) {
       // Cliente que passou pelo protocolo de crise recentemente vai direto para um humano.
       await safe('transferir', () => vibe.handToOperator(chatId))
-      await log({ chat: chatId, transferido: true, motivo: 'historico_crise', urgente: true })
+      await log({ chat: chatId, agentId: settings.agentId, transferido: true, motivo: 'historico_crise', urgente: true })
       await notifyAlerts(settings, `🚨 Cliente que acionou o protocolo de crise nos últimos ${CRISIS_LOCK_DAYS} dias voltou a escrever no Canal Aberto (chat ${chatId}). Conversa enviada direto para atendimento humano.`)
       return
     }
-    await store.setChat(chatId, { mode: 'bot', history: [] })
+    await store.setChat(chatId, { mode: 'bot', agentId: settings.agentId, history: [] })
   }
 
   async function onMessage(data) {
@@ -95,8 +103,7 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     if (message.isSystem || String(message.authorId) === String(bot?.id)) return
     if (chat.entityType !== 'LINES') return
 
-    const settings = await store.getSettings()
-    if (settings.lineId && lineIdOf(chat) !== String(settings.lineId)) return
+    const settings = await settingsFor(chat)
     if (!await store.markSeen(`m:${message.id}`)) return
 
     const chatId = String(chat.id)
@@ -121,6 +128,12 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
       state = { mode: 'bot', history: [] }
     }
 
+    // O Bitrix entregou a conversa ao bot num canal sem agente: não usa a IA, passa para a
+    // equipe (sem mensagem automática) e avisa, para alguém escolher um agente para o canal.
+    if (settings.semAgente) {
+      await handOff({ chatId, dialogId, settings, motivo: 'canal_sem_agente', entry: { linha: lineIdOf(chat) } })
+      return notifyAlerts(settings, `ℹ️ O bot recebeu uma conversa no Canal Aberto ${lineIdOf(chat) || '?'}, que não tem agente de IA. A conversa foi para a fila da equipe (chat ${chatId}). Escolha um agente para esse canal ou tire o bot dele no Bitrix.`)
+    }
     if (!settings.enabled) {
       return handOff({ chatId, dialogId, settings, motivo: 'bot_desligado' })
     }
@@ -168,9 +181,10 @@ export function createBot({ store, vibe, ai, now = () => new Date(), logger = co
     }
     await store.setChat(chatId, {
       mode: 'bot',
+      agentId: settings.agentId,
       history: [...history, { role: 'assistant', content: decision.resposta }].slice(-HISTORY_LIMIT),
     })
-    await log({ chat: chatId, ...entry, transferido: false, motivo: 'nenhum' })
+    await log({ chat: chatId, agentId: settings.agentId, ...entry, transferido: false, motivo: 'nenhum' })
   }
 
   return {

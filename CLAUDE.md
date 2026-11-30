@@ -22,7 +22,7 @@ empresa brasileira "Omnichat" no mesmo segmento, então checar o INPI antes de u
 ## Comandos
 
 ```bash
-npm test          # testes (node --test), 65 testes
+npm test          # testes (node --test), 70 testes
 npm run preview   # só a tela de configuração, sem receber mensagens (porta 3000)
 npm start         # bot completo (lê .env: BITRIX_WEBHOOK_URL, BOT_TOKEN, BOT_ID, WEBHOOK_SECRET, OPENAI_API_KEY)
 npm run registrar # registra o bot no Bitrix (sem BOT_ID) ou atualiza o endereço (com BOT_ID); exige PUBLIC_URL https
@@ -40,7 +40,9 @@ Node >= 22, ES modules, sem dependências externas.
 - `src/webhook.js` — converte o formulário do Bitrix (`data[message][text]`…) no evento `{ type, data }`
   do `bot.js` e confere o segredo `?s=` do endereço.
 - `scripts/registrar-bot.js` — `imbot.v2.Bot.register` (tipo `openline`, `eventMode: webhook`) ou `Bot.update`.
-- `src/bot.js` — lógica do atendimento (eventos `ONIMBOTV2MESSAGEADD` / `ONIMBOTV2JOINCHAT`).
+- `src/bot.js` — lógica do atendimento (eventos `ONIMBOTV2MESSAGEADD` / `ONIMBOTV2JOINCHAT`). Escolhe o
+  agente pelo Canal Aberto da mensagem (`agentForLine`); não existe agente "pega tudo".
+  Canal sem agente: crise funciona; o resto vai para a fila sem IA e a equipe é avisada. Alertas de crise vêm da empresa.
 - `src/openai.js` — chamada à OpenAI que devolve `{ decision: { acao, motivo, resposta }, usage }`.
 - `src/detect.js` — detecção de crise, pedido de humano e mascaramento de dados pessoais.
 - `src/store.js` — persistência em **arquivos JSON** em `DATA_DIR`, interface assíncrona: empresa

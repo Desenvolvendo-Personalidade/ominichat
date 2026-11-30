@@ -154,10 +154,10 @@ export function createStore(dataDir) {
       saveAgents()
       return agents.length < before
     },
-    // Agente que atende um canal: o dono do canal, ou o agente "todos os canais" (sem canal definido).
+    // Agente que atende um canal: só o agente que tem aquele canal escolhido (sem "pega tudo").
     async agentForLine(lineId) {
       const line = String(lineId || '')
-      const a = agents.find(x => x.lineIds.includes(line)) || agents.find(x => x.lineIds.length === 0)
+      const a = agents.find(x => x.lineIds.includes(line))
       return a ? { ...a, lineIds: [...a.lineIds] } : null
     },
 

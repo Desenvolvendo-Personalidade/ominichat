@@ -41,11 +41,11 @@ test('a mesma mensagem entregue duas vezes é processada uma vez só', async () 
   assert.equal(ai.calls.length, 1)
 })
 
-test('só atende o Canal Aberto configurado', async () => {
+test('só usa a IA no Canal Aberto do agente', async () => {
   const { bot, ai } = setup({ settings: { lineId: '3' } })
-  await bot.handleEvent(msgEvent('oi', { lineId: 1 }))
+  await bot.handleEvent(msgEvent('oi', { lineId: 1, chatId: 1 }))
   assert.equal(ai.calls.length, 0)
-  await bot.handleEvent(msgEvent('oi', { lineId: 3 }))
+  await bot.handleEvent(msgEvent('oi', { lineId: 3, chatId: 2 }))
   assert.equal(ai.calls.length, 1)
 })
 
@@ -252,4 +252,54 @@ test('crise recente: mensagem antes do aviso de entrada não vai para a IA', asy
   t = new Date('2026-11-25T13:00:00Z')
   await bot.handleEvent(msgEvent('oi'))
   assert.equal(ai.calls.length, 0)
+})
+
+test('vários agentes: cada canal usa o comportamento e o modelo do seu agente', async () => {
+  const { bot, ai, store } = setup({ settings: { lineId: '3', systemPrompt: 'Prompt do agente geral da clínica', model: 'geral' } })
+  const comercial = await store.createAgent({ nome: 'Comercial', lineIds: ['59'], systemPrompt: 'Prompt do agente comercial B2B', model: 'comercial' })
+  await bot.handleEvent(msgEvent('oi', { chatId: 1, lineId: 3 }))
+  await bot.handleEvent(msgEvent('oi', { chatId: 2, lineId: 59 }))
+  assert.equal(ai.calls[0].model, 'geral')
+  assert.equal(ai.calls[1].model, 'comercial')
+  assert.match(ai.calls[1].systemPrompt, /comercial B2B/)
+  const [last] = await store.readLog()
+  assert.equal(last.agentId, comercial.id)
+  assert.equal((await store.getChat('2')).agentId, comercial.id)
+})
+
+test('canal sem agente: sem IA, vai para a fila sem mensagem e avisa a equipe', async () => {
+  const { bot, ai, vibe, store } = setup({ settings: { lineId: '3' } })
+  await bot.handleEvent(msgEvent('oi', { chatId: 1, lineId: 77 }))
+  assert.equal(ai.calls.length, 0)
+  assert.deepEqual(fns(vibe), ['handToOperator', 'notifyUser', 'notifyUser'])
+  assert.match(vibe.calls[1].message, /Canal Aberto 77/)
+  const [entry] = await store.readLog()
+  assert.equal(entry.motivo, 'canal_sem_agente')
+  assert.equal(entry.agentId, null)
+})
+
+test('canal sem agente: a crise continua funcionando', async () => {
+  const { bot, ai, vibe } = setup({ settings: { lineId: '3' } })
+  await bot.handleEvent(msgEvent('quero me matar', { chatId: 1, lineId: 77 }))
+  assert.equal(ai.calls.length, 0)
+  assert.equal(vibe.calls[0].message, CRISIS_MESSAGE)
+  assert.ok(vibe.calls.some(c => c.fn === 'notifyUser' && /URGENTE/.test(c.message)))
+})
+
+test('agente desligado só desliga o seu canal', async () => {
+  const { bot, ai, vibe, store } = setup({ settings: { lineId: '3' } })
+  await store.createAgent({ nome: 'Comercial', lineIds: ['59'], enabled: false })
+  await bot.handleEvent(msgEvent('oi', { chatId: 2, lineId: 59 }))
+  assert.equal(ai.calls.length, 0)
+  assert.ok(vibe.calls.some(c => c.fn === 'handToOperator' && c.chatId === '2'))
+  await bot.handleEvent(msgEvent('oi', { chatId: 3, lineId: 3 }))
+  assert.equal(ai.calls.length, 1)
+})
+
+test('crise funciona em qualquer canal com agente, mesmo desligado, e usa os alertas da empresa', async () => {
+  const { bot, vibe, store } = setup({ settings: { lineId: '3' } })
+  await store.createAgent({ nome: 'Acolhimento', lineIds: ['25'], enabled: false })
+  await bot.handleEvent(msgEvent('não aguento mais', { chatId: 9, lineId: 25 }))
+  assert.ok(vibe.calls.some(c => c.fn === 'sendMessage' && c.message === CRISIS_MESSAGE))
+  assert.deepEqual(vibe.calls.filter(c => c.fn === 'notifyUser').map(c => c.userId), ['7', '9'])
 })
