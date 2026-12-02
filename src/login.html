@@ -19,9 +19,30 @@
   .err { background: var(--danger-soft); color: #c4302b; border-radius: 8px; padding: 9px 12px; margin-bottom: 14px; display: none; }
   .err.show { display: block; }
   small { display: block; color: var(--muted); margin-top: 14px; text-align: center; }
+  [hidden] { display: none !important; }
+  small a { color: var(--brand-dark); font-weight: 600; text-decoration: none; }
+  small a:hover { text-decoration: underline; }
+  .ok { background: #f1f9d9; color: #5d7c00; border-radius: 8px; padding: 9px 12px; margin-bottom: 14px; display: none; }
+  .ok.show { display: block; }
+  .pw { position: relative; }
+  .pw input { padding-right: 44px; }
+  .pw .eye { position: absolute; right: 4px; top: 4px; width: 36px; height: 34px; padding: 0; background: none; color: var(--muted); border-radius: 6px; display: grid; place-items: center; }
+  .pw .eye:hover { background: var(--brand-soft); color: var(--text); }
+  .pw .eye svg { width: 20px; height: 20px; }
 </style>
 </head>
 <body>
+<form class="card" id="p" hidden autocomplete="off">
+  <h1>Crie sua senha</h1>
+  <p id="pSub">Escolha uma senha para entrar na tela de configuração.</p>
+  <div class="err" id="pErr" role="alert"></div>
+  <label for="nova">Nova senha</label>
+  <input id="nova" type="password" autocomplete="new-password" minlength="8" required>
+  <label for="conf">Repita a senha</label>
+  <input id="conf" type="password" autocomplete="new-password" minlength="8" required>
+  <button id="pb">Salvar e entrar</button>
+  <small>Pelo menos 8 caracteres. Guarde num gerenciador de senhas.</small>
+</form>
 <form class="card" id="f" autocomplete="on">
   <h1>Bot de IA – Canais Abertos</h1>
   <p>Entre para configurar os agentes.</p>
@@ -31,9 +52,80 @@
   <label for="senha">Senha</label>
   <input id="senha" type="password" autocomplete="current-password" required>
   <button id="b">Entrar</button>
-  <small>Esqueceu a senha ou precisa de acesso? Fale com o administrador.</small>
+  <small><a href="#" id="forgotLink">Esqueci minha senha</a> · Precisa de acesso? Fale com o administrador.</small>
+</form>
+<form class="card" id="r" hidden autocomplete="on">
+  <h1>Recuperar senha</h1>
+  <p>Informe o seu e-mail. Se ele tiver acesso, você recebe um link para criar uma nova senha.</p>
+  <div class="ok" id="rOk" role="status"></div>
+  <div class="err" id="rErr" role="alert"></div>
+  <label for="rEmail">E-mail</label>
+  <input id="rEmail" type="email" autocomplete="username" required>
+  <button id="rb">Enviar link</button>
+  <small><a href="#" id="backLink">← Voltar para entrar</a></small>
 </form>
 <script>
+// Link do e-mail (convite ou "esqueci a senha"): o Supabase devolve o token depois do "#".
+const hash = new URLSearchParams(location.hash.slice(1))
+const token = hash.get('access_token'), tipo = hash.get('type')
+history.replaceState(null, '', location.pathname) // tira o token da barra de endereço
+if (hash.get('error_description')) {
+  const err = document.getElementById('err')
+  err.textContent = 'O link não funcionou (' + hash.get('error_description').replace(/\+/g, ' ') + '). Peça um novo ao administrador.'
+  err.className = 'err show'
+} else if (token && ['invite', 'recovery', 'signup', 'magiclink'].includes(tipo)) {
+  document.getElementById('f').hidden = true
+  document.getElementById('p').hidden = false
+  if (tipo === 'recovery') document.getElementById('pSub').textContent = 'Escolha uma nova senha.'
+  document.getElementById('nova').focus()
+}
+// Botão de olho em cada campo de senha (mostrar/esconder).
+const EYE = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>'
+const EYE_OFF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3l18 18"/><path d="M10.6 5.1A10.5 10.5 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.1 4.1M6.6 6.6C3.9 8.4 2 12 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></svg>'
+for (const input of document.querySelectorAll('input[type=password]')) {
+  const wrap = document.createElement('div'), btn = document.createElement('button')
+  wrap.className = 'pw'; input.replaceWith(wrap); wrap.append(input, btn)
+  btn.type = 'button'; btn.className = 'eye'; btn.tabIndex = -1
+  const show = on => { input.type = on ? 'text' : 'password'; btn.innerHTML = on ? EYE_OFF : EYE; btn.setAttribute('aria-label', on ? 'Esconder senha' : 'Mostrar senha'); btn.title = btn.getAttribute('aria-label') }
+  show(false)
+  btn.onclick = () => { show(input.type === 'password'); input.focus() }
+}
+// Recuperar senha
+const show = id => { for (const f of ['f', 'r', 'p']) document.getElementById(f).hidden = f !== id }
+document.getElementById('forgotLink').onclick = e => {
+  e.preventDefault(); show('r')
+  document.getElementById('rEmail').value = document.getElementById('email').value
+  document.getElementById('rEmail').focus()
+}
+document.getElementById('backLink').onclick = e => { e.preventDefault(); show('f'); document.getElementById('email').focus() }
+document.getElementById('r').onsubmit = async e => {
+  e.preventDefault()
+  const b = document.getElementById('rb'), ok = document.getElementById('rOk'), err = document.getElementById('rErr')
+  b.disabled = true; ok.className = 'ok'; err.className = 'err'
+  try {
+    const res = await fetch('/api/esqueci-senha', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: document.getElementById('rEmail').value }) })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(json.erro || 'Não foi possível enviar agora.')
+    ok.textContent = 'Se este e-mail tiver acesso, o link chega em alguns minutos. Confira também a caixa de spam.'
+    ok.className = 'ok show'
+  } catch (x) { err.textContent = x.message; err.className = 'err show' }
+  finally { b.disabled = false }
+}
+document.getElementById('p').onsubmit = async e => {
+  e.preventDefault()
+  const b = document.getElementById('pb'), err = document.getElementById('pErr')
+  const nova = document.getElementById('nova').value
+  err.className = 'err'
+  if (nova !== document.getElementById('conf').value) { err.textContent = 'As duas senhas não são iguais.'; err.className = 'err show'; return }
+  b.disabled = true
+  try {
+    const res = await fetch('/api/definir-senha', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ token, senha: nova }) })
+    const json = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(json.erro || 'Não foi possível salvar a senha.')
+    location.replace('/')
+  } catch (x) { err.textContent = x.message; err.className = 'err show' }
+  finally { b.disabled = false }
+}
 document.getElementById('f').onsubmit = async e => {
   e.preventDefault()
   const b = document.getElementById('b'), err = document.getElementById('err')

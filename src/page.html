@@ -219,6 +219,8 @@
     <button role="tab" data-tab="instrucoes"><span class="ico">🧠</span><span>Comportamento<small>Quem é e como conversa</small></span></button>
     <button role="tab" data-tab="atendimento"><span class="ico">💬</span><span>Atendimento<small>Canal e mensagens fixas</small></span></button>
     <button role="tab" data-tab="avancado"><span class="ico">⚙️</span><span>Modelo de IA<small>Custo e qualidade</small></span></button>
+    <div class="navgroup">Empresa</div>
+    <button role="tab" data-tab="equipe"><span class="ico">👥</span><span>Equipe<small>Quem acessa esta tela</small></span></button>
     <button role="tab" data-tab="seguranca"><span class="ico">🔒</span><span>Segurança<small>Crise e alertas</small></span></button>
     <button role="tab" data-tab="teste" class="test-nav"><span class="ico">🧪</span><span>Teste sua IA<small>Converse antes de publicar</small></span></button>
   </nav>
@@ -390,6 +392,28 @@
     </section>
   </form>
 
+  <!-- EQUIPE (fora do formulário: cada ação já é salva na hora) -->
+  <section class="panel" data-panel="equipe" hidden>
+    <div class="card">
+      <h2>Convidar pessoa</h2>
+      <p class="lead">A pessoa recebe um e-mail com o link para criar a senha. Ela terá acesso a toda a configuração desta empresa.</p>
+      <form id="inviteForm" class="test-form" autocomplete="off">
+        <input id="inviteEmail" type="email" placeholder="email@empresa.com.br" aria-label="E-mail da pessoa" required>
+        <button type="submit" class="primary" id="inviteBtn">Convidar</button>
+      </form>
+    </div>
+    <div class="card">
+      <h2>Pessoas com acesso</h2>
+      <p class="lead" id="teamNote">Excluir tira o acesso na hora e apaga a conta. Ninguém exclui a si mesmo.</p>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>E-mail</th><th>Situação</th><th>Último acesso</th><th></th></tr></thead>
+          <tbody id="teamRows"><tr><td colspan="4" class="empty">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
   <!-- TESTE SUA IA (fora do formulário: não marca a tela como alterada) -->
   <section class="panel" data-panel="teste" hidden>
     <div class="card">
@@ -452,7 +476,8 @@ const MOTIVOS = { nenhum: ['respondido pelo bot', 'ok'], pedido_cliente: ['clien
   clinico: ['assunto clínico', 'warn'], crise: ['CRISE', 'crise'], falha_openai: ['falha da IA', 'err'], bot_desligado: ['bot desligado', 'warn'],
   midia: ['áudio/arquivo', 'warn'], historico_crise: ['histórico de crise', 'crise'], falha_envio: ['falha ao enviar', 'err'], canal_sem_agente: ['canal sem agente', 'warn'] }
 const EVENTOS = { bot_ligado: 'Agente ligado', bot_desligado: 'Agente desligado', configuracao_alterada: 'Configuração alterada',
-  agente_criado: 'Agente criado', agente_excluido: 'Agente excluído' }
+  agente_criado: 'Agente criado', agente_excluido: 'Agente excluído', login: 'Entrou na tela', senha_definida: 'Senha criada',
+  pessoa_convidada: 'Pessoa convidada', pessoa_excluida: 'Pessoa excluída', link_senha_enviado: 'Link de senha enviado' }
 let agentId = null
 try { agentId = localStorage.getItem('agente') } catch {}
 function curAgent(data) { const list = (data || lastData)?.agentes || []; return list.find(a => a.id === agentId) || list[0] }
@@ -768,6 +793,45 @@ $('deleteAgent').onclick = async () => {
   try { await api('/api/agentes/excluir', { agentId: a.id }); agentId = null; try { localStorage.removeItem('agente') } catch {}; testReset(); await load(true); showTab('geral'); toast('Agente excluído.') }
   catch (e) { toast(e.message, true) }
 }
+// Equipe
+async function loadTeam() {
+  const body = $('teamRows')
+  try {
+    const r = await api('/api/equipe')
+    if (r.erro) { body.replaceChildren(row([el('span', r.erro)])); return }
+    if (!r.pessoas.length) { body.replaceChildren(row([el('span', 'Ninguém ainda.')])); return }
+    body.replaceChildren(...r.pessoas.map(p => {
+      const tr = el('tr'), acts = el('td')
+      const sit = el('span', p.situacao === 'ativo' ? 'ativo' : p.situacao === 'pendente' ? 'convite pendente' : 'erro', 'tag ' + (p.situacao === 'ativo' ? 'ok' : 'warn'))
+      const link = el('button', p.situacao === 'pendente' ? 'Reenviar convite' : 'Enviar link de senha', 'ghost small'); link.type = 'button'
+      link.onclick = async () => { link.disabled = true; try { await api('/api/equipe/link', { userId: p.id }); toast('E-mail enviado para ' + p.email + '.') } catch (e) { toast(e.message, true) } finally { link.disabled = false } }
+      acts.append(link)
+      if (!p.voce) {
+        const del = el('button', 'Excluir', 'ghost small'); del.type = 'button'; del.style.marginLeft = '6px'
+        del.onclick = async () => {
+          if (!confirm('Excluir ' + p.email + '? O acesso acaba na hora e a conta é apagada. Isso não pode ser desfeito.')) return
+          try { await api('/api/equipe/excluir', { userId: p.id }); toast('Pessoa excluída.'); loadTeam(); load() } catch (e) { toast(e.message, true) }
+        }
+        acts.append(del)
+      }
+      tr.append(el('td', p.email + (p.voce ? ' (você)' : '')), el('td'), el('td', p.ultimoAcesso ? new Date(p.ultimoAcesso).toLocaleString('pt-BR') : '—'), acts)
+      tr.children[1].append(sit)
+      return tr
+    }))
+  } catch (e) { body.replaceChildren(row([el('span', 'Erro: ' + e.message)])) }
+  function row(nodes) { const tr = el('tr'), td = el('td', null, 'empty'); td.colSpan = 4; td.append(...nodes); tr.append(td); return tr }
+}
+$('inviteForm').onsubmit = async e => {
+  e.preventDefault()
+  const btn = $('inviteBtn'), email = $('inviteEmail').value.trim()
+  btn.disabled = true
+  try { await api('/api/equipe/convidar', { email }); $('inviteEmail').value = ''; toast('Convite enviado para ' + email + '.'); loadTeam(); load() }
+  catch (err) { toast(err.message, true) }
+  finally { btn.disabled = false }
+}
+document.querySelector('#tabs [data-tab="equipe"]').addEventListener('click', loadTeam)
+if (location.hash === '#equipe') loadTeam()
+
 $('logout').onclick = async () => { await api('/api/sair', {}).catch(() => {}); location.replace('/') }
 
 // Teste sua IA

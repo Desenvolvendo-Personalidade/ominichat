@@ -8,6 +8,7 @@ import { createOpenAIClient } from './openai.js'
 import { createBot } from './bot.js'
 import { createWebServer } from './web.js'
 import { createAuth } from './auth.js'
+import { createTeam } from './team.js'
 
 // Supabase quando configurado; senão, arquivos em DATA_DIR.
 function openStore() {
@@ -29,12 +30,16 @@ function openAuth() {
   return auth
 }
 
+function openTeam() {
+  return createTeam({ supabaseUrl: env.supabaseUrl, serviceKey: env.supabaseServiceKey, empresaId: env.empresaId })
+}
+
 // Modo de visualização local: só a tela de configuração, sem receber mensagens.
 function startPreview() {
   const store = openStore()
   const bitrix = { listOpenlines: async () => [{ id: 25, name: '0800 - Plantão de Atendimento (exemplo)' }] }
   const ai = createOpenAIClient({ apiKey: env.openaiApiKey, baseUrl: env.openaiBaseUrl })
-  createWebServer({ store, vibe: bitrix, status: () => ({ preview: true }), listModels: ai.listModels, ai, auth: openAuth(), localBypass: env.localBypass }).listen(env.port, () => {
+  createWebServer({ store, vibe: bitrix, status: () => ({ preview: true }), listModels: ai.listModels, ai, auth: openAuth(), team: openTeam(), localBypass: env.localBypass }).listen(env.port, () => {
     console.log(`Visualização local da tela de configuração: http://localhost:${env.port}`)
   })
 }
@@ -59,7 +64,7 @@ function startBot() {
     return bot.handleEvent(event)
   }
 
-  createWebServer({ store, vibe: bitrix, status: () => ({ ...health }), onEvent, webhookSecret: env.webhookSecret, listModels: ai.listModels, ai, auth: openAuth(), localBypass: env.localBypass }).listen(env.port, () => {
+  createWebServer({ store, vibe: bitrix, status: () => ({ ...health }), onEvent, webhookSecret: env.webhookSecret, listModels: ai.listModels, ai, auth: openAuth(), team: openTeam(), localBypass: env.localBypass }).listen(env.port, () => {
     console.log(`Bot no ar na porta ${env.port}. Avisos do Bitrix em /bitrix/eventos`)
   })
 }

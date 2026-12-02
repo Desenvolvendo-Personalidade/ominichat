@@ -111,8 +111,8 @@ const MODELS_TTL = 60 * 60 * 1000
 // vibe: cliente da API do Bitrix (bitrix.js). onEvent: processa um aviso do Bitrix.
 // ai: cliente de IA (openai.js), usado pelo "Teste sua IA".
 // listModels: busca os modelos do provedor de IA (openai.js); guardados por 1 hora.
-// auth: login (auth.js). localBypass: localhost abre sem login (desligar na Vercel).
-export function createWebServer({ store, vibe, status, onEvent, webhookSecret, listModels, ai, auth, localBypass = true, logger = console }) {
+// auth: login (auth.js). team: equipe (team.js). localBypass: localhost abre sem login (desligar na Vercel).
+export function createWebServer({ store, vibe, status, onEvent, webhookSecret, listModels, ai, auth, team, localBypass = true, logger = console }) {
   let linesCache = null
   let modelsCache = null
 
@@ -145,6 +145,35 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
         if (!r.ok) return send(res, r.status, { erro: r.erro })
         await store.appendLog({ data: new Date().toISOString(), evento: 'login', por: r.email })
         return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': r.setCookie })
+      }
+      // Link de convite ou "esqueci a senha": cria a senha com o token do link e já entra.
+      if (req.method === 'POST' && url.pathname === '/api/definir-senha') {
+        if (!isJson) return send(res, 415, { erro: 'formato inválido' })
+        if (!auth?.enabled || !team?.enabled) return send(res, 503, { erro: 'Login não configurado neste servidor.' })
+        const body = await readBody(req)
+        try {
+          const u = await team.setPassword(String(body.token || ''), body.senha)
+          await store.appendLog({ data: new Date().toISOString(), evento: 'senha_definida', por: u.email })
+          return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': auth.issue(u.id, u.email) })
+        } catch (err) {
+          return send(res, err.status || 500, { erro: err.status ? err.message : 'Não foi possível salvar a senha.' })
+        }
+      }
+      // "Esqueci minha senha": resposta sempre igual, para não revelar quais e-mails existem.
+      if (req.method === 'POST' && url.pathname === '/api/esqueci-senha') {
+        if (!isJson) return send(res, 415, { erro: 'formato inválido' })
+        if (!auth?.enabled || !team?.enabled) return send(res, 503, { erro: 'Login não configurado neste servidor.' })
+        if (auth.tooMany(req)) return send(res, 429, { erro: 'Muitas tentativas. Espere 15 minutos.' })
+        const body = await readBody(req)
+        const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0] || (isLocalHost(req) ? 'http' : 'https')
+        try {
+          if (await team.forgotPassword(body.email, `${proto}://${req.headers.host}/`)) {
+            await store.appendLog({ data: new Date().toISOString(), evento: 'link_senha_enviado', alvo: String(body.email).trim().toLowerCase(), por: 'esqueci a senha' })
+          }
+        } catch (err) {
+          logger.error('[esqueci-senha]', err.message)
+        }
+        return send(res, 200, { ok: true })
       }
       if (req.method === 'POST' && url.pathname === '/api/sair') {
         return send(res, 200, { ok: true }, undefined, auth ? { 'Set-Cookie': auth.logoutCookie() } : {})
@@ -181,6 +210,12 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
         })
       }
 
+      if (req.method === 'GET' && url.pathname === '/api/equipe') {
+        if (!team?.enabled) return send(res, 200, { pessoas: [], erro: 'A equipe precisa do Supabase configurado.' })
+        const pessoas = await team.list()
+        return send(res, 200, { pessoas: pessoas.map(p => ({ ...p, voce: p.id === usuario?.userId })) })
+      }
+
       if (req.method === 'GET' && url.pathname === '/api/modelos') {
         if (!listModels) return send(res, 200, { modelos: [], erro: 'Lista de modelos indisponível.' })
         const refresh = url.searchParams.get('atualizar') === '1'
@@ -204,6 +239,34 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
           if (!agent) return send(res, 404, { erro: 'Agente não encontrado.' })
           await store.appendLog({ data: new Date().toISOString(), evento: enabled ? 'bot_ligado' : 'bot_desligado', agentId: agent.id, agente: agent.nome, por: who })
           return send(res, 200, { agente: agent })
+        }
+
+        if (url.pathname.startsWith('/api/equipe/')) {
+          if (!team?.enabled) return send(res, 503, { erro: 'A equipe precisa do Supabase configurado.' })
+          // Endereço desta tela, para o link do e-mail voltar para cá (precisa estar liberado no Supabase).
+          const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0] || (local ? 'http' : 'https')
+          const back = `${proto}://${req.headers.host}/`
+          try {
+            if (url.pathname === '/api/equipe/convidar') {
+              const p = await team.invite(body.email, back)
+              await store.appendLog({ data: new Date().toISOString(), evento: 'pessoa_convidada', alvo: p.email, por: who })
+              return send(res, 200, { ok: true })
+            }
+            if (url.pathname === '/api/equipe/link') {
+              const p = await team.sendPasswordLink(String(body.userId || ''), back)
+              await store.appendLog({ data: new Date().toISOString(), evento: 'link_senha_enviado', alvo: p.email, por: who })
+              return send(res, 200, { ok: true })
+            }
+            if (url.pathname === '/api/equipe/excluir') {
+              const p = await team.remove(String(body.userId || ''), usuario?.userId)
+              await store.appendLog({ data: new Date().toISOString(), evento: 'pessoa_excluida', alvo: p.email, por: who })
+              return send(res, 200, { ok: true })
+            }
+          } catch (err) {
+            if (err.status && err.status < 500) return send(res, err.status, { erro: err.message })
+            logger.error('[equipe]', err.message)
+            return send(res, 502, { erro: 'O Supabase não respondeu como esperado. Tente de novo.' })
+          }
         }
 
         if (url.pathname === '/api/agentes/criar') {

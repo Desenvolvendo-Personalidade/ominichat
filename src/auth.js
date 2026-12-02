@@ -88,6 +88,15 @@ export function createAuth({ supabaseUrl, serviceKey, empresaId, secret, secureC
       return { email: payload.email, userId: payload.uid }
     },
 
+    // Conta uma tentativa (login ou "esqueci a senha") por endereço; true = passou do limite.
+    tooMany(req) {
+      const ip = clientIp(req)
+      const list = (attempts.get(ip) || []).filter(t => now() - t < LOGIN_WINDOW_MS)
+      list.push(now())
+      attempts.set(ip, list)
+      return list.length > LOGIN_MAX
+    },
+
     // Confere a senha no Supabase Auth e o vínculo com a empresa. Devolve { ok, status, erro, setCookie }.
     async login(req, email, password) {
       if (!enabled) return { ok: false, status: 503, erro: 'Login não configurado neste servidor.' }
@@ -117,6 +126,12 @@ export function createAuth({ supabaseUrl, serviceKey, empresaId, secret, secureC
       attempts.delete(ip)
       const token = sign({ uid: userId, email: json.user.email || email, exp: now() + SESSION_MS }, secret)
       return { ok: true, email: json.user.email || email, setCookie: cookie(token, SESSION_MS / 1000) }
+    },
+
+    // Sessão para quem acabou de criar a senha pelo link (já conferido em team.setPassword).
+    issue(userId, email) {
+      memberCache.delete(userId)
+      return cookie(sign({ uid: userId, email, exp: now() + SESSION_MS }, secret), SESSION_MS / 1000)
     },
 
     logoutCookie() {
