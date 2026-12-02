@@ -22,7 +22,7 @@ empresa brasileira "Omnichat" no mesmo segmento, então checar o INPI antes de u
 ## Comandos
 
 ```bash
-npm test          # testes (node --test), 75 testes
+npm test          # testes (node --test), 82 testes
 npm run preview   # só a tela de configuração, sem receber mensagens (porta 3000)
 npm start         # bot completo (lê .env: BITRIX_WEBHOOK_URL, BOT_TOKEN, BOT_ID, WEBHOOK_SECRET, OPENAI_API_KEY)
 npm run registrar # registra o bot no Bitrix (sem BOT_ID) ou atualiza o endereço (com BOT_ID); exige PUBLIC_URL https
@@ -52,8 +52,9 @@ Node >= 22, ES modules, sem dependências externas.
 - `src/store-supabase.js` — mesma interface no Supabase (API REST, chave `service_role`), usada quando
   `SUPABASE_URL`, `SUPABASE_SERVICE_KEY` e `EMPRESA_ID` estão no `.env`; limpeza de hora em hora (`limpar_dados`).
 - `supabase/migrations/001_inicial.sql` — tabelas do Supabase (RLS em tudo, acesso só `service_role`).
-- `src/web.js` + `src/page.html` — tela de configuração (**sem login hoje**: só abre por `localhost`;
-  por túnel/internet responde 403 até a etapa 4).
+- `src/web.js` + `src/page.html` — tela de configuração. `localhost` abre direto (exceto na Vercel);
+  pela internet exige login (`src/auth.js` + `src/login.html`): senha no Supabase Auth, só quem está em
+  `membros` (`supabase/migrations/002_membros.sql`), cookie HttpOnly assinado com `SESSION_SECRET` (12 h).
 - `src/config.js` — variáveis de ambiente, prompt padrão, mensagem de crise, configurações padrão.
 
 ## Regras que NÃO podem ser quebradas

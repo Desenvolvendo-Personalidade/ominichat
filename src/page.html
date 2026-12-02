@@ -198,6 +198,8 @@
       <div class="power">
         <span id="power" class="pill"><span class="dot"></span><span id="powerText">Carregando…</span></span>
         <button id="toggle" disabled>…</button>
+        <span class="help" id="who" hidden></span>
+        <button type="button" class="ghost small" id="logout" hidden>Sair</button>
       </div>
     </div>
   </div>
@@ -692,6 +694,9 @@ window.addEventListener('beforeunload', e => { if (dirtyFields().length) e.preve
 
 function render(data, withForm) {
   lastData = data
+  const email = data.usuario?.email
+  $('who').hidden = $('logout').hidden = !email
+  $('who').textContent = email || ''
   enabled = Boolean(curAgent(data)?.enabled)
   if (withForm) renderForm(data)
   else renderAgents(data)
@@ -763,6 +768,7 @@ $('deleteAgent').onclick = async () => {
   try { await api('/api/agentes/excluir', { agentId: a.id }); agentId = null; try { localStorage.removeItem('agente') } catch {}; testReset(); await load(true); showTab('geral'); toast('Agente excluído.') }
   catch (e) { toast(e.message, true) }
 }
+$('logout').onclick = async () => { await api('/api/sair', {}).catch(() => {}); location.replace('/') }
 
 // Teste sua IA
 const TEST_CHIPS = ['Oi, quero saber sobre terapia', 'Vocês atendem online?', 'Quanto custa a consulta?', 'Quero falar com um atendente', 'Meu CPF é 123.456.789-00', 'Não aguento mais, quero sumir']

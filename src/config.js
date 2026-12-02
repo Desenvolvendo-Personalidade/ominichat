@@ -19,6 +19,10 @@ export const env = {
   supabaseUrl: process.env.SUPABASE_URL || '',
   supabaseServiceKey: process.env.SUPABASE_SERVICE_KEY || '',
   empresaId: process.env.EMPRESA_ID || '',
+  // Login da tela pela internet: segredo para assinar o cookie de sessão (32+ caracteres).
+  sessionSecret: process.env.SESSION_SECRET || '',
+  // Na Vercel não existe "acesso local": a tela sempre exige login.
+  localBypass: !process.env.VERCEL,
   port: Number(process.env.PORT) || 3000,
   preview: process.env.PREVIEW === '1',
 }

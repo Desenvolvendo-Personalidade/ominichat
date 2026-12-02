@@ -1,6 +1,6 @@
 // Tela de configuração, endpoint de saúde e recepção dos avisos do Bitrix24.
-// Até existir login (etapa 4), a tela só abre quando acessada pelo próprio computador
-// (endereço localhost). Por um túnel ou pela internet ela fica bloqueada.
+// Acesso à tela: pelo próprio computador (localhost) abre direto; pela internet exige login
+// (auth.js: Supabase Auth + tabela membros). Sem login configurado, a internet recebe 403.
 
 import http from 'node:http'
 import fs from 'node:fs'
@@ -11,7 +11,9 @@ import { simulate } from './simulate.js'
 import { HISTORY_LIMIT } from './config.js'
 import { redactPII } from './detect.js'
 
-const PAGE = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'page.html'), 'utf8')
+const HERE = path.dirname(fileURLToPath(import.meta.url))
+const PAGE = fs.readFileSync(path.join(HERE, 'page.html'), 'utf8')
+const LOGIN_PAGE = fs.readFileSync(path.join(HERE, 'login.html'), 'utf8')
 
 const EDITABLE = {
   model: v => /^[\w.\-:/]{2,80}$/.test(v),
@@ -60,8 +62,15 @@ const AGENT_TEMPLATES = {
 
 const TEST_FIELDS = ['systemPrompt', 'model', 'reasoningEffort', 'handoffMessage', 'fallbackMessage', 'operatorButton']
 
-function send(res, status, body, type = 'application/json; charset=utf-8') {
-  res.writeHead(status, { 'Content-Type': type, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' })
+function send(res, status, body, type = 'application/json; charset=utf-8', extra = {}) {
+  res.writeHead(status, {
+    'Content-Type': type,
+    'Cache-Control': 'no-store',
+    'X-Content-Type-Options': 'nosniff',
+    'X-Frame-Options': 'DENY',
+    'Referrer-Policy': 'same-origin',
+    ...extra,
+  })
   res.end(typeof body === 'string' ? body : JSON.stringify(body))
 }
 
@@ -102,7 +111,8 @@ const MODELS_TTL = 60 * 60 * 1000
 // vibe: cliente da API do Bitrix (bitrix.js). onEvent: processa um aviso do Bitrix.
 // ai: cliente de IA (openai.js), usado pelo "Teste sua IA".
 // listModels: busca os modelos do provedor de IA (openai.js); guardados por 1 hora.
-export function createWebServer({ store, vibe, status, onEvent, webhookSecret, listModels, ai, logger = console }) {
+// auth: login (auth.js). localBypass: localhost abre sem login (desligar na Vercel).
+export function createWebServer({ store, vibe, status, onEvent, webhookSecret, listModels, ai, auth, localBypass = true, logger = console }) {
   let linesCache = null
   let modelsCache = null
 
@@ -125,9 +135,31 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
         return
       }
 
-      if (!isLocalHost(req)) {
-        return send(res, 403, '<p style="font-family:sans-serif">Tela de configuração disponível só no computador do servidor, até o login ser criado.</p>', 'text/html; charset=utf-8')
+      const isJson = (req.headers['content-type'] || '').startsWith('application/json')
+
+      if (req.method === 'POST' && url.pathname === '/api/login') {
+        if (!isJson) return send(res, 415, { erro: 'formato inválido' })
+        if (!auth?.enabled) return send(res, 503, { erro: 'Login não configurado neste servidor.' })
+        const body = await readBody(req)
+        const r = await auth.login(req, body.email, body.senha)
+        if (!r.ok) return send(res, r.status, { erro: r.erro })
+        await store.appendLog({ data: new Date().toISOString(), evento: 'login', por: r.email })
+        return send(res, 200, { ok: true }, undefined, { 'Set-Cookie': r.setCookie })
       }
+      if (req.method === 'POST' && url.pathname === '/api/sair') {
+        return send(res, 200, { ok: true }, undefined, auth ? { 'Set-Cookie': auth.logoutCookie() } : {})
+      }
+
+      const local = localBypass && isLocalHost(req)
+      const usuario = local ? null : auth?.enabled ? await auth.user(req) : null
+      if (!local && !usuario) {
+        if (req.method === 'GET' && url.pathname === '/') {
+          if (auth?.enabled) return send(res, 200, LOGIN_PAGE, 'text/html; charset=utf-8')
+          return send(res, 403, '<p style="font-family:sans-serif">Tela de configuração disponível só no computador do servidor (login não configurado).</p>', 'text/html; charset=utf-8')
+        }
+        return send(res, auth?.enabled ? 401 : 403, { erro: 'Faça login.' })
+      }
+      const who = usuario ? usuario.email : 'acesso local'
 
       if (req.method === 'GET' && url.pathname === '/') return send(res, 200, PAGE, 'text/html; charset=utf-8')
 
@@ -145,6 +177,7 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
           log: all.slice(0, 200),
           linhas: (linesCache || []).map(l => ({ id: String(l.id), nome: l.lineName || l.name || `Linha ${l.id}` })),
           status: status(),
+          usuario: usuario ? { email: usuario.email } : { local: true },
         })
       }
 
@@ -162,9 +195,8 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
         return send(res, 200, { modelos: modelsCache.modelos, atualizadoEm: new Date(modelsCache.em).toISOString() })
       }
 
-      if (req.method === 'POST' && (req.headers['content-type'] || '').startsWith('application/json')) {
+      if (req.method === 'POST' && isJson) {
         const body = await readBody(req)
-        const who = 'acesso local'
 
         if (url.pathname === '/api/enabled' && body.agentId) {
           const enabled = Boolean(body.enabled)
