@@ -112,11 +112,17 @@ const MODELS_TTL = 60 * 60 * 1000
 // ai: cliente de IA (openai.js), usado pelo "Teste sua IA".
 // listModels: busca os modelos do provedor de IA (openai.js); guardados por 1 hora.
 // auth: login (auth.js). team: equipe (team.js). localBypass: localhost abre sem login (desligar na Vercel).
-export function createWebServer({ store, vibe, status, onEvent, webhookSecret, listModels, ai, auth, team, localBypass = true, logger = console }) {
+// waitUntil: na Vercel, mantém a função viva para terminar o aviso depois da resposta.
+// cron: { secret, run } — limpeza chamada pela Vercel Cron (Authorization: Bearer <secret>).
+export function createWebServer(opts) {
+  return http.createServer(createWebHandler(opts))
+}
+
+export function createWebHandler({ store, vibe, status, onEvent, webhookSecret, listModels, ai, auth, team, localBypass = true, waitUntil, cron, logger = console }) {
   let linesCache = null
   let modelsCache = null
 
-  return http.createServer(async (req, res) => {
+  return async (req, res) => {
     try {
       const url = new URL(req.url, 'http://local')
 
@@ -126,13 +132,21 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
       if (req.method === 'POST' && url.pathname === '/bitrix/eventos') {
         if (!onEvent || !validSecret(url.searchParams.get('s'), webhookSecret)) return send(res, 403, { erro: 'não autorizado' })
         const event = toBotEvent(parseFormBody(await readRaw(req)))
+        const work = Promise.resolve()
+          .then(() => onEvent(event))
+          .catch(err => logger.error(`[evento ${event.type}]`, err.message))
+        if (waitUntil) waitUntil(work)
         send(res, 200, { ok: true })
-        try {
-          await onEvent(event)
-        } catch (err) {
-          logger.error(`[evento ${event.type}]`, err.message)
-        }
+        if (!waitUntil) await work
         return
+      }
+
+      if (url.pathname === '/api/cron/limpeza') {
+        if (!cron?.secret || !validSecret(String(req.headers.authorization || '').replace(/^Bearer /, ''), cron.secret)) {
+          return send(res, 403, { erro: 'não autorizado' })
+        }
+        await cron.run()
+        return send(res, 200, { ok: true })
       }
 
       const isJson = (req.headers['content-type'] || '').startsWith('application/json')
@@ -376,5 +390,5 @@ export function createWebServer({ store, vibe, status, onEvent, webhookSecret, l
       console.error('[web]', err.message)
       send(res, 500, { erro: 'erro interno' })
     }
-  })
+  }
 }

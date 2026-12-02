@@ -21,6 +21,7 @@ export const env = {
   empresaId: process.env.EMPRESA_ID || '',
   // Login da tela pela internet: segredo para assinar o cookie de sessão (32+ caracteres).
   sessionSecret: process.env.SESSION_SECRET || '',
+  cronSecret: process.env.CRON_SECRET || '',
   // Na Vercel não existe "acesso local": a tela sempre exige login.
   localBypass: !process.env.VERCEL,
   port: Number(process.env.PORT) || 3000,

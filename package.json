@@ -13,5 +13,8 @@
     "preview": "node --env-file-if-exists=.env.preview src/main.js",
     "registrar": "node --env-file-if-exists=.env scripts/registrar-bot.js",
     "migrar": "node --env-file-if-exists=.env scripts/migrar-supabase.js"
+  },
+  "dependencies": {
+    "@vercel/functions": "3.12.0"
   }
 }

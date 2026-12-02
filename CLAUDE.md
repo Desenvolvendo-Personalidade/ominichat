@@ -22,18 +22,20 @@ empresa brasileira "Omnichat" no mesmo segmento, então checar o INPI antes de u
 ## Comandos
 
 ```bash
-npm test          # testes (node --test), 88 testes
+npm test          # testes (node --test), 91 testes
 npm run preview   # só a tela de configuração, sem receber mensagens (porta 3000)
 npm start         # bot completo (lê .env: BITRIX_WEBHOOK_URL, BOT_TOKEN, BOT_ID, WEBHOOK_SECRET, OPENAI_API_KEY)
 npm run registrar # registra o bot no Bitrix (sem BOT_ID) ou atualiza o endereço (com BOT_ID); exige PUBLIC_URL https
 npm run migrar    # leva DATA_DIR para o Supabase (uma vez, depois do SQL); imprime o EMPRESA_ID
 ```
 
-Node >= 22, ES modules, sem dependências externas.
+Node >= 22, ES modules. Única dependência: `@vercel/functions` (`waitUntil`, só no `api/index.js`).
 
 ## Estado atual (protótipo)
 
-- `src/main.js` — sobe o servidor: tela de configuração + `POST /bitrix/eventos` (avisos do Bitrix).
+- `src/app.js` — monta o app (`buildApp`) sem abrir porta. `src/main.js` abre a porta; `api/index.js` é a entrada na Vercel
+  (`vercel.json`: região `gru1`, tudo reescrito para a função, Cron de hora em hora em `/api/cron/limpeza` com `CRON_SECRET`).
+  Na Vercel o webhook responde na hora e termina o trabalho com `waitUntil`.
 - `src/bitrix.js` — cliente da API REST do Bitrix24 pelo **webhook de entrada**: `imbot.v2.Chat.Message.send`,
   `imopenlines.bot.session.operator` / `.transfer` (com `CLIENT_ID` = botToken), `im.notify.system.add`,
   `imopenlines.config.list.get`.
